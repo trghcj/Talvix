@@ -1,6 +1,13 @@
 import unittest
 
-from app.core.resume_parser import merge_skills, parse_resume_text, ResumeParseError, extract_text
+from app.core.resume_parser import (
+    MAX_EXPERIENCE_CHARS,
+    ResumeParseError,
+    extract_text,
+    format_experience,
+    merge_skills,
+    parse_resume_text,
+)
 
 SAMPLE = """Alex Sharma
 +91-9876543210 alex.sharma@example.com LinkedIn GitHub
@@ -76,6 +83,54 @@ class ExtractTextTests(unittest.TestCase):
     def test_invalid_pdf_raises_parse_error(self):
         with self.assertRaises(ResumeParseError):
             extract_text(b"%PDF-1.4 not really a pdf")
+
+
+class FormatExperienceTests(unittest.TestCase):
+    def test_rejoins_wrapped_lines_when_bullet_glyphs_were_dropped(self):
+        lines = [
+            "Intern, Airports Authority of India (AAI)",
+            "Developed and maintained the Airport Authority Linkage App, a Flutter-based",
+            "system integrating backend and frontend modules for streamlined airport data",
+            "management.",
+            "Designed and implemented data extraction pipelines to collect structured and",
+            "unstructured data from multiple sources.",
+        ]
+        self.assertEqual(format_experience(lines).split("\n"), [
+            "Intern, Airports Authority of India (AAI)",
+            "• Developed and maintained the Airport Authority Linkage App, a Flutter-based "
+            "system integrating backend and frontend modules for streamlined airport data management.",
+            "• Designed and implemented data extraction pipelines to collect structured and "
+            "unstructured data from multiple sources.",
+        ])
+
+    def test_titles_with_dates_start_new_entries(self):
+        lines = [
+            "Pragmys | Technical Intern 08/2026 - Present",
+            "• Built the Chrome extension",
+            "• Led migration to Docker",
+            "• Innoviti Solutions | Technical Intern 05/2026 - 07/2026",
+            "• Built Flutter pages and",
+            "Go services.",
+        ]
+        self.assertEqual(format_experience(lines).split("\n"), [
+            "Pragmys | Technical Intern 08/2026 - Present",
+            "• Built the Chrome extension",
+            "• Led migration to Docker",
+            "Innoviti Solutions | Technical Intern 05/2026 - 07/2026",
+            "• Built Flutter pages and Go services.",
+        ])
+
+    def test_dates_on_their_own_line_join_the_title(self):
+        self.assertEqual(
+            format_experience(["Software Engineer, Acme Corp", "Jan 2023 - Present", "- Wrote tests"]),
+            "Software Engineer, Acme Corp – Jan 2023 - Present\n• Wrote tests",
+        )
+
+    def test_long_sections_are_cut_between_entries_not_mid_word(self):
+        lines = ["Acme | Engineer 2020 - 2024"] + [f"• Shipped feature number {i}." for i in range(400)]
+        result = format_experience(lines)
+        self.assertLessEqual(len(result), MAX_EXPERIENCE_CHARS)
+        self.assertTrue(result.endswith("."))
 
 
 if __name__ == "__main__":

@@ -65,7 +65,7 @@ INSTITUTION_KEYWORDS = ("university", "college", "institute", "school", "academy
 
 PHONE_RE = re.compile(r"(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3,5}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}")
 
-MAX_EXPERIENCE_CHARS = 2000
+MAX_EXPERIENCE_CHARS = 5000  # matches CandidateUpdate.experience
 MAX_EDUCATION_CHARS = 255
 
 
@@ -162,12 +162,75 @@ def find_phone(text: str) -> Optional[str]:
     return None
 
 
+BULLET_RE = re.compile(r"^\s*(?:[•▪●◦‣⁃➢✓✔*>\-–—]+|\d{1,2}[.)])\s+")
+_MONTH = r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*|\d{1,2}\s*/\s*)"
+DATE_RANGE_RE = re.compile(
+    rf"{_MONTH}?(?:19|20)\d{{2}}\s*(?:-|–|—|to)\s*(?:{_MONTH}?(?:19|20)\d{{2}}|present|current|now|till date)",
+    re.IGNORECASE,
+)
+_SENTENCE_END = (".", "!", "?", ";")
+
+
+def _is_header(line: str) -> bool:
+    """A job/role line: short, not a sentence, often carrying a company or dates."""
+    words = line.split()
+    if DATE_RANGE_RE.search(line) and len(words) <= 16:
+        return True
+    return len(words) <= 8 and not line.endswith(_SENTENCE_END) and line[:1].isupper()
+
+
+def format_experience(lines: List[str]) -> Optional[str]:
+    """Rebuilds the experience section from PDF lines.
+
+    PDF text extraction breaks every visual line and usually drops bullet glyphs,
+    so wrapped sentences are rejoined, short title lines become entry headings and
+    sentences become "• " bullet points. Returns one line per heading/bullet.
+    """
+    items: List[List[str]] = []  # [kind, text] with kind "h" (heading) or "b" (bullet)
+    for raw in lines:
+        line = " ".join(raw.split())
+        if not line:
+            continue
+        bullet = BULLET_RE.match(line)
+        if bullet:
+            text = line[bullet.end():]
+            # Some templates put a glyph before the role line too; dates give it away.
+            kind = "h" if DATE_RANGE_RE.search(text) and _is_header(text) else "b"
+            items.append([kind, text])
+            continue
+        prev = items[-1] if items else None
+        looks_like_title = bool(DATE_RANGE_RE.search(line)) or " | " in line
+        continues = prev is not None and (
+            line[:1].islower()
+            or (prev[0] == "b" and not prev[1].endswith(_SENTENCE_END) and not looks_like_title)
+        )
+        if continues:
+            if prev[0] == "h" and not DATE_RANGE_RE.search(prev[1]):
+                prev[0] = "b"  # a "title" that wraps into lowercase text was a sentence
+            prev[1] = f"{prev[1]} {line}"
+        elif DATE_RANGE_RE.fullmatch(line) and prev is not None and prev[0] == "h":
+            prev[1] = f"{prev[1]} – {line}"  # dates on their own line belong to the title
+        elif _is_header(line):
+            items.append(["h", line])
+        else:
+            items.append(["b", line])
+
+    out: List[str] = []
+    total = 0
+    for kind, text in items:
+        entry = text if kind == "h" else f"• {text}"
+        if total + len(entry) + 1 > MAX_EXPERIENCE_CHARS:
+            break  # cut at an entry boundary, never mid-word
+        out.append(entry)
+        total += len(entry) + 1
+    return "\n".join(out) or None
+
+
 def parse_resume_text(text: str) -> ParsedResume:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     sections = split_sections(lines)
 
-    experience_lines = sections.get("experience", [])
-    experience = "\n".join(experience_lines)[:MAX_EXPERIENCE_CHARS] or None
+    experience = format_experience(sections.get("experience", []))
 
     return ParsedResume(
         text=text,
