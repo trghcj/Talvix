@@ -6,6 +6,11 @@ class Settings(BaseSettings):
     # Comma-separated list of extra allowed frontend origins (e.g. Vercel preview URLs)
     EXTRA_CORS_ORIGINS: str = ""
 
+    # Rate limiting (see app/core/rate_limit.py)
+    RATE_LIMIT_ENABLED: bool = True
+    # Proxies in front of the app that append to X-Forwarded-For (Render: 1). Use 0 when exposed directly.
+    TRUSTED_PROXY_HOPS: int = 1
+
     # Cloudinary Config
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""

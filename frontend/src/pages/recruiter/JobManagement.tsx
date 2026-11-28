@@ -1,141 +1,149 @@
-import { useEffect, useState } from 'react';
-import { apiClient } from '../../services/api';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuthStore } from '../../store/authStore';
 import toast from 'react-hot-toast';
+import { Plus, Users, Search, Briefcase } from 'lucide-react';
+import { Spinner } from '../../components/ui/kit';
+import { apiClient } from '../../services/api';
+import { useAuthStore } from '../../store/authStore';
+import { useApiData } from '../../hooks/useApiData';
+import { apiErrorMessage, type Job } from '../../types/api';
+import { isPastDeadline } from '../../utils/safeUrl';
+
+const STATUS_STYLES: Record<string, string> = {
+  Open: 'bg-(--success)/15 text-(--success)',
+  Closed: 'bg-(--bg-secondary) text-(--text-secondary)',
+  Draft: 'bg-amber-500/15 text-amber-500',
+};
 
 const JobManagement = () => {
   const { activeOrganization } = useAuthStore();
-  const [jobs, setJobs] = useState<Record<string, any>[]>([]);
-  const [loading, setLoading] = useState(true);
+  const orgId = activeOrganization?.id;
+  const { data, loading, setData } = useApiData<Job[]>(orgId ? `/api/recruiter/jobs?organization_id=${orgId}` : null);
+  const jobs = useMemo(() => data ?? [], [data]);
+
   const [statusFilter, setStatusFilter] = useState('All');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    const fetchJobs = async () => {
-      if (!activeOrganization) return;
-      try {
-        const response = await apiClient.get(`/api/recruiter/jobs?organization_id=${activeOrganization.id}`);
-        setJobs(response.data);
-      } catch (error) {
-        console.error("Error fetching jobs", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchJobs();
-  }, [activeOrganization]);
-
-  const closeJob = async (jobId: number) => {
-    if (!window.confirm("Are you sure you want to close this job? Candidates will no longer be able to apply.")) return;
+  const setStatus = async (job: Job, status: 'Open' | 'Closed') => {
+    if (status === 'Closed' && !window.confirm(`Close "${job.title}"? Candidates will no longer be able to apply.`)) return;
     try {
-      await apiClient.patch(`/api/jobs/${jobId}/status`, { status: 'Closed' });
-      setJobs(jobs.map(j => j.id === jobId ? { ...j, status: 'Closed' } : j));
-      toast.success("Job closed successfully");
-    } catch (error) {
-      toast.error("Failed to close job");
+      await apiClient.patch(`/api/jobs/${job.id}/status`, { status });
+      setData((prev) => prev?.map((j) => (j.id === job.id ? { ...j, status } : j)) ?? null);
+      toast.success(status === 'Open' ? (job.status === 'Draft' ? 'Job published' : 'Job reopened') : 'Job closed');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to update the job'));
     }
   };
 
-  const filteredJobs = jobs.filter(job => {
-    if (statusFilter !== 'All' && job.status !== statusFilter) return false;
-    if (categoryFilter !== 'All' && job.job_category !== categoryFilter) return false;
-    return true;
-  });
+  const filteredJobs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return jobs.filter((job) =>
+      (statusFilter === 'All' || job.status === statusFilter) &&
+      (categoryFilter === 'All' || job.job_category === categoryFilter) &&
+      (!q || job.title.toLowerCase().includes(q) || (job.department || '').toLowerCase().includes(q)),
+    );
+  }, [jobs, statusFilter, categoryFilter, query]);
+
+  const counts = useMemo(() => ({
+    Open: jobs.filter((j) => j.status === 'Open').length,
+    Closed: jobs.filter((j) => j.status === 'Closed').length,
+  }), [jobs]);
 
   return (
-    <div className="p-6">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 'bold', color: 'var(--text-primary)', margin: 0 }}>Job Management</h1>
-        <Link to="/dashboard/jobs/create" style={{ padding: '10px 20px', background: '#6366f1', color: 'var(--text-primary)', borderRadius: '8px', textDecoration: 'none', fontWeight: 'bold', display: 'inline-block' }}>
-          + Post New Job
+    <div className="max-w-6xl mx-auto animate-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary)">Jobs</h1>
+          <p className="text-(--text-secondary) mt-1">
+            {loading ? 'Loading…' : `${counts.Open} open · ${counts.Closed} closed`}
+          </p>
+        </div>
+        <Link to="/dashboard/jobs/create" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-(--accent-primary) hover:bg-(--accent-hover) text-white! font-semibold shadow-lg shadow-(color:--accent-glow) transition">
+          <Plus className="w-4 h-4" /> Post a job
         </Link>
       </div>
 
-      {loading ? (
-        <p style={{ color: 'var(--text-secondary)' }}>Loading jobs...</p>
-      ) : jobs.length === 0 ? (
-        <div style={{ padding: '40px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '12px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-          No jobs posted yet. Create your first job posting!
+      {!loading && jobs.length === 0 ? (
+        <div className="glass-card p-12 text-center">
+          <Briefcase className="w-10 h-10 mx-auto text-(--text-muted)" />
+          <p className="font-semibold text-(--text-primary) mt-3">No jobs posted yet</p>
+          <p className="text-sm text-(--text-secondary) mt-1">Post your first role and it will appear on your careers page.</p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ display: 'flex', gap: '16px', marginBottom: '8px' }}>
-            <select 
-              value={statusFilter} 
-              onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ padding: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '8px' }}
-            >
-              <option value="All">All Statuses</option>
+        <>
+          <div className="flex flex-wrap gap-3 mb-4">
+            <label className="relative flex-1 min-w-48">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by title or department" aria-label="Search jobs" className="glass-input w-full pl-9 pr-3 py-2.5 text-sm" />
+            </label>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status" className="glass-input px-3 py-2.5 text-sm">
+              <option value="All">All statuses</option>
               <option value="Open">Open</option>
               <option value="Closed">Closed</option>
+              <option value="Draft">Draft</option>
             </select>
-            <select 
-              value={categoryFilter} 
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              style={{ padding: '10px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '8px' }}
-            >
-              <option value="All">All Categories</option>
+            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Category" className="glass-input px-3 py-2.5 text-sm">
+              <option value="All">All categories</option>
               <option value="Tech">Tech</option>
               <option value="Non-Tech">Non-Tech</option>
             </select>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 12px', color: 'var(--text-primary)', textAlign: 'left' }}>
-              <thead>
-                <tr>
-                  <th style={{ padding: '0 16px', color: 'var(--text-secondary)', fontWeight: '600', fontSize: '0.85rem', textTransform: 'uppercase' }}>Job Title</th>
-                  <th style={{ padding: '0 16px', color: 'var(--text-secondary)', fontWeight: '600', fontSize: '0.85rem', textTransform: 'uppercase' }}>Category</th>
-                  <th style={{ padding: '0 16px', color: 'var(--text-secondary)', fontWeight: '600', fontSize: '0.85rem', textTransform: 'uppercase' }}>Department</th>
-                  <th style={{ padding: '0 16px', color: 'var(--text-secondary)', fontWeight: '600', fontSize: '0.85rem', textTransform: 'uppercase' }}>Type</th>
-                  <th style={{ padding: '0 16px', color: 'var(--text-secondary)', fontWeight: '600', fontSize: '0.85rem', textTransform: 'uppercase' }}>Status</th>
-                  <th style={{ padding: '0 16px', color: 'var(--text-secondary)', fontWeight: '600', fontSize: '0.85rem', textTransform: 'uppercase' }}>Posted On</th>
-                  <th style={{ padding: '0 16px', color: 'var(--text-secondary)', fontWeight: '600', fontSize: '0.85rem', textTransform: 'uppercase' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredJobs.map(job => (
-                  <tr key={job.id} style={{ background: 'var(--bg-card)', boxShadow: 'var(--shadow-sm)' }}>
-                    <td style={{ padding: '16px', fontWeight: 'bold', borderTopLeftRadius: '8px', borderBottomLeftRadius: '8px', borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)', borderLeft: '1px solid var(--border-color)' }}>{job.title}</td>
-                    <td style={{ padding: '16px', borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)' }}>
-                      {job.job_category ? (
-                        <span style={{ 
-                          padding: '4px 8px', 
-                          borderRadius: '4px', 
-                          fontSize: '0.8rem',
-                          background: job.job_category === 'Tech' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(168, 85, 247, 0.2)',
-                          color: job.job_category === 'Tech' ? '#60a5fa' : '#c084fc'
-                        }}>
-                          {job.job_category}
-                        </span>
-                      ) : '-'}
-                    </td>
-                    <td style={{ padding: '16px', color: 'var(--text-secondary)', borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)' }}>{job.department || '-'}</td>
-                  <td style={{ padding: '16px', color: 'var(--text-secondary)', borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)' }}>{job.employment_type}</td>
-                  <td style={{ padding: '16px', borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)' }}>
-                    <span style={{ 
-                      padding: '4px 8px', 
-                      borderRadius: '4px', 
-                      fontSize: '0.85rem',
-                      background: job.status === 'Open' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(107, 114, 128, 0.2)',
-                      color: job.status === 'Open' ? '#4ade80' : '#9ca3af'
-                    }}>
-                      {job.status}
-                    </span>
-                  </td>
-                  <td style={{ padding: '16px', color: 'var(--text-secondary)', borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)' }}>{new Date(job.created_at).toLocaleDateString()}</td>
-                  <td style={{ padding: '16px', borderTopRightRadius: '8px', borderBottomRightRadius: '8px', borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)', borderRight: '1px solid var(--border-color)' }}>
-                    <Link to={`/dashboard/jobs/${job.id}/applicants`} style={{ color: 'var(--accent-primary)', textDecoration: 'none', marginRight: '16px', fontWeight: '500' }}>View Applicants</Link>
-                    {job.status === 'Open' && (
-                      <button onClick={() => closeJob(job.id)} style={{ color: '#f59e0b', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Close</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            </table>
+
+          <div className="glass-card overflow-x-auto hover:translate-y-0!">
+            {loading ? (
+              <div className="p-12 flex justify-center"><Spinner size={28} /></div>
+            ) : (
+              <table className="w-full text-left text-sm min-w-180">
+                <thead>
+                  <tr className="border-b border-(--border-color) text-(--text-muted) uppercase text-xs tracking-wide">
+                    <th className="px-5 py-3 font-semibold">Job</th>
+                    <th className="px-5 py-3 font-semibold">Type</th>
+                    <th className="px-5 py-3 font-semibold">Status</th>
+                    <th className="px-5 py-3 font-semibold">Posted</th>
+                    <th className="px-5 py-3 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-(--border-color)">
+                  {filteredJobs.map((job) => {
+                    const expired = job.status === 'Open' && isPastDeadline(job.application_deadline);
+                    return (
+                      <tr key={job.id} className="hover:bg-(--bg-secondary)/50 transition-colors">
+                        <td className="px-5 py-4">
+                          <p className="font-semibold text-(--text-primary)">{job.title}</p>
+                          <p className="text-xs text-(--text-secondary) mt-0.5">
+                            {[job.department, job.location || 'Remote', job.job_category].filter(Boolean).join(' · ')}
+                          </p>
+                        </td>
+                        <td className="px-5 py-4 text-(--text-secondary)">{[job.employment_type, job.work_mode].filter(Boolean).join(' · ') || '—'}</td>
+                        <td className="px-5 py-4">
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${STATUS_STYLES[job.status] ?? STATUS_STYLES.Closed}`}>{job.status}</span>
+                          {expired && <span className="block text-xs text-amber-500 mt-1">Deadline passed</span>}
+                        </td>
+                        <td className="px-5 py-4 text-(--text-secondary)">{new Date(job.created_at).toLocaleDateString()}</td>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <Link to={`/dashboard/jobs/${job.id}/applicants`} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold hover:bg-(--accent-primary)/10">
+                              <Users className="w-4 h-4" /> Applicants
+                            </Link>
+                            {job.status === 'Open' ? (
+                              <button onClick={() => setStatus(job, 'Closed')} className="px-3 py-1.5 rounded-lg font-semibold text-amber-500 hover:bg-amber-500/10">Close</button>
+                            ) : (
+                              <button onClick={() => setStatus(job, 'Open')} className="px-3 py-1.5 rounded-lg font-semibold text-(--success) hover:bg-(--success)/10">{job.status === 'Draft' ? 'Publish' : 'Reopen'}</button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredJobs.length === 0 && (
+                    <tr><td colSpan={5} className="px-5 py-12 text-center text-(--text-secondary)">No jobs match these filters.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            )}
           </div>
-        </div>
+        </>
       )}
     </div>
   );

@@ -2,6 +2,10 @@
 @source "../src";
 @source "./";
 
+/* Make Tailwind dark: classes follow the in-app theme toggle (data-theme), not only the OS setting.
+   No data-theme means the default dark theme. */
+@custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
+
 :root, [data-theme='dark'] {
   /* Dark Mode Color Palette - Premium Sleek Dark */
   --bg-base: #0B0F19;      /* Very dark blue, almost black */
@@ -40,6 +44,7 @@
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
   --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
   --shadow-glow: 0 0 20px var(--accent-glow);
+  color-scheme: dark;
 }
 
 [data-theme='light'] {
@@ -68,6 +73,7 @@
   
   --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 8px 24px rgba(149, 157, 165, 0.15);
+  color-scheme: light;
 }
 
 @layer base {
@@ -226,3 +232,14 @@
 .job-description li + li { margin-top: 0.25rem; }
 .job-description strong { color: var(--text-primary); }
 .job-description a { text-decoration: underline; }
+
+/* Rich-text editor (react-simple-wysiwyg) themed to match the app */
+.job-editor .rsw-editor { border: 0; border-radius: 0; background: var(--bg-surface); color: var(--text-primary); }
+.job-editor .rsw-toolbar { background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); }
+.job-editor .rsw-btn { color: var(--text-secondary); }
+.job-editor .rsw-btn:hover, .job-editor .rsw-btn[data-active=true] { background: var(--bg-surface); color: var(--text-primary); }
+.job-editor .rsw-separator { border-color: var(--border-color); }
+.job-editor .rsw-ce { padding: 1rem; min-height: 220px; line-height: 1.6; }
+.job-editor .rsw-ce ul { list-style: disc; padding-left: 1.5rem; }
+.job-editor .rsw-ce ol { list-style: decimal; padding-left: 1.5rem; }
+.job-editor .rsw-dd { background: var(--bg-surface); color: var(--text-primary); }

@@ -1,59 +1,63 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
+import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../services/api';
-import { Settings, Save, AlertTriangle, Trash2, Upload, X } from 'lucide-react';
+import { Settings, Save, AlertTriangle, Trash2, Upload } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { apiErrorMessage, type Organization } from '../../types/api';
+
+const MAX_LOGO_MB = 2;
 
 export default function OrganizationSettings() {
-  const { activeOrganization, fetchOrganizations, isOrgOwner, setActiveOrganization } = useAuthStore();
+  const { activeOrganization } = useAuthStore();
+  if (!activeOrganization) return null;
+  // Re-mount the form when the organization (or its saved data) changes, so its fields start from fresh values.
+  const key = [activeOrganization.id, activeOrganization.name, activeOrganization.website_url, activeOrganization.logo_url].join('|');
+  return <OrganizationSettingsForm key={key} activeOrganization={activeOrganization} />;
+}
+
+function OrganizationSettingsForm({ activeOrganization }: { activeOrganization: Organization }) {
+  const { fetchOrganizations, isOrgOwner, setActiveOrganization } = useAuthStore();
   const navigate = useNavigate();
-  
-  const [name, setName] = useState('');
-  const [websiteUrl, setWebsiteUrl] = useState('');
-  const [logoUrl, setLogoUrl] = useState('');
-  const [logoPreview, setLogoPreview] = useState('');
-  
+
+  const [name, setName] = useState(activeOrganization.name || '');
+  const [websiteUrl, setWebsiteUrl] = useState(activeOrganization.website_url || '');
+  const [logoUrl, setLogoUrl] = useState(activeOrganization.logo_url || '');
+  const [logoPreview, setLogoPreview] = useState(activeOrganization.logo_url || '');
+
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
   // Danger Zone
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    if (activeOrganization) {
-      setName(activeOrganization.name || '');
-      setWebsiteUrl(activeOrganization.website_url || '');
-      setLogoUrl(activeOrganization.logo_url || '');
-      setLogoPreview(activeOrganization.logo_url || '');
-    }
-  }, [activeOrganization]);
 
   const handleGenerateInvite = async () => {
     try {
       const res = await apiClient.post(`/api/organizations/${activeOrganization.id}/generate-invite`);
       setActiveOrganization(res.data);
       await fetchOrganizations();
+      toast.success('New invite code generated. The old code no longer works.');
     } catch (err) {
       console.error("Failed to generate invite code", err);
-      alert("Failed to generate invite code");
+      toast.error(apiErrorMessage(err, 'Failed to generate invite code'));
     }
   };
 
   const handleSave = async () => {
     try {
       setLoading(true);
-      await apiClient.put(`/api/organizations/${activeOrganization.id}`, { 
+      await apiClient.put(`/api/organizations/${activeOrganization.id}`, {
         name,
         website_url: websiteUrl,
         logo_url: logoUrl
       });
       await fetchOrganizations(); // Refresh the active organization
-      alert("Settings saved successfully!");
+      toast.success('Settings saved');
     } catch (err) {
       console.error("Failed to update organization", err);
-      alert("Failed to update organization settings");
+      toast.error(apiErrorMessage(err, 'Failed to update organization settings'));
     } finally {
       setLoading(false);
     }
@@ -61,7 +65,10 @@ export default function OrganizationSettings() {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) return void toast.error('Please choose an image file.');
+    if (file.size > MAX_LOGO_MB * 1024 * 1024) return void toast.error(`Logos must be under ${MAX_LOGO_MB} MB.`);
 
     try {
       setUploading(true);
@@ -72,7 +79,7 @@ export default function OrganizationSettings() {
       setLogoPreview(res.data.url);
     } catch (err) {
       console.error("Upload failed", err);
-      alert("Failed to upload image");
+      toast.error(apiErrorMessage(err, 'Failed to upload image'));
     } finally {
       setUploading(false);
     }
@@ -80,7 +87,7 @@ export default function OrganizationSettings() {
 
   const handleDelete = async () => {
     if (deleteConfirmName !== activeOrganization?.name) return;
-    
+
     try {
       setDeleting(true);
       await apiClient.delete(`/api/organizations/${activeOrganization.id}`);
@@ -89,18 +96,18 @@ export default function OrganizationSettings() {
       navigate('/dashboard');
     } catch (err) {
       console.error("Failed to delete organization", err);
-      alert("Failed to delete organization. Please check your permissions.");
+      toast.error(apiErrorMessage(err, 'Failed to delete organization. Please check your permissions.'));
     } finally {
       setDeleting(false);
     }
   };
 
-  const hasChanges = name !== activeOrganization?.name || 
-                     websiteUrl !== (activeOrganization?.website_url || '') || 
+  const hasChanges = name !== activeOrganization?.name ||
+                     websiteUrl !== (activeOrganization?.website_url || '') ||
                      logoUrl !== (activeOrganization?.logo_url || '');
 
   return (
-    <div className="p-8 max-w-3xl mx-auto animate-fade-in">
+    <div className="max-w-3xl mx-auto animate-fade-in">
       <div className="flex items-center gap-4 mb-8">
         <div className="p-3 bg-[var(--accent-primary)]/10 rounded-xl text-[var(--accent-primary)] shadow-sm border border-[var(--accent-primary)]/20">
           <Settings size={28} />
@@ -113,14 +120,14 @@ export default function OrganizationSettings() {
 
       <div className="glass-card p-8 mb-10 animate-slide-up" style={{ animationDelay: '0.1s' }}>
         <h2 className="text-xl font-bold text-[var(--text-primary)] mb-6 border-b border-[var(--border-color)] pb-4">General Information</h2>
-        
+
         <div className="mb-8">
           <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">Invite Code <span className="text-[var(--text-muted)] font-normal normal-case">(Share this with your team to join)</span></label>
           <div className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl p-4 flex items-center justify-between shadow-inner">
             <span className="tracking-widest font-mono font-bold text-lg text-[var(--accent-primary)]">{activeOrganization?.invite_code || "No code generated"}</span>
             <div className="flex gap-4">
               {isOrgOwner && (
-                <button 
+                <button
                   onClick={handleGenerateInvite}
                   className="text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                 >
@@ -128,10 +135,11 @@ export default function OrganizationSettings() {
                 </button>
               )}
               {activeOrganization?.invite_code && (
-                <button 
+                <button
                   onClick={() => {
-                    navigator.clipboard.writeText(activeOrganization.invite_code);
-                    alert('Copied to clipboard!');
+                    navigator.clipboard.writeText(activeOrganization.invite_code || '')
+                      .then(() => toast.success('Invite code copied'))
+                      .catch(() => toast.error('Could not copy the code'));
                   }}
                   className="text-sm font-bold text-[var(--accent-primary)] hover:text-[var(--accent-hover)] transition-colors"
                 >
@@ -141,11 +149,11 @@ export default function OrganizationSettings() {
             </div>
           </div>
         </div>
-        
+
         <div className="mb-8 flex flex-col md:flex-row gap-8 md:items-start">
           <div className="shrink-0">
             <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">Organization Logo</label>
-            <div 
+            <div
               className="w-32 h-32 rounded-2xl border-2 border-dashed border-[var(--border-color)] flex flex-col items-center justify-center cursor-pointer hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/5 transition-all bg-[var(--bg-secondary)] relative overflow-hidden group shadow-inner"
               onClick={() => fileInputRef.current?.click()}
             >
@@ -163,20 +171,20 @@ export default function OrganizationSettings() {
                 </div>
               )}
             </div>
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              className="hidden" 
-              accept="image/*"
+            <input
+              type="file"
+              ref={fileInputRef}
+              className="hidden"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={handleFileUpload}
             />
           </div>
-          
+
           <div className="flex-1 space-y-6">
             <div>
               <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">Organization Name</label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full glass-input px-4 py-3 text-sm font-medium"
@@ -184,8 +192,8 @@ export default function OrganizationSettings() {
             </div>
             <div>
               <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">Website URL</label>
-              <input 
-                type="url" 
+              <input
+                type="url"
                 value={websiteUrl}
                 onChange={(e) => setWebsiteUrl(e.target.value)}
                 placeholder="https://example.com"
@@ -199,7 +207,7 @@ export default function OrganizationSettings() {
           {!isOrgOwner ? (
             <p className="text-sm font-medium text-[var(--text-muted)]">Only the organization owner can change these settings.</p>
           ) : <div></div>}
-          <button 
+          <button
             onClick={handleSave}
             disabled={loading || uploading || !name.trim() || !hasChanges || !isOrgOwner}
             className="flex items-center gap-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-3 rounded-lg font-bold shadow-sm shadow-[var(--accent-glow)] transition-all transform hover:-translate-y-0.5"
@@ -225,15 +233,15 @@ export default function OrganizationSettings() {
             <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-3">
               To verify, type <span className="font-bold text-[var(--text-primary)] px-2 py-0.5 bg-[var(--bg-surface)] rounded border border-[var(--border-color)]">{activeOrganization?.name}</span> below:
             </label>
-            <input 
-              type="text" 
+            <input
+              type="text"
               value={deleteConfirmName}
               onChange={(e) => setDeleteConfirmName(e.target.value)}
               className="w-full glass-input px-4 py-3 mb-5 focus:ring-red-500/50 focus:border-red-500/50"
               placeholder="Enter organization name"
             />
-            
-            <button 
+
+            <button
               onClick={handleDelete}
               disabled={deleting || deleteConfirmName !== activeOrganization?.name}
               className="flex items-center justify-center gap-2 w-full sm:w-auto bg-red-600 hover:bg-red-700 disabled:bg-red-900/50 disabled:text-red-400/50 disabled:cursor-not-allowed text-white px-6 py-3 rounded-lg font-bold transition-all shadow-sm shadow-red-600/20 transform hover:-translate-y-0.5"

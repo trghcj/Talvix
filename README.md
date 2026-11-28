@@ -154,6 +154,8 @@ Never commit `.env` files or `serviceAccountKey.json`; both are git-ignored and 
 | `FIREBASE_CREDENTIALS` | Production | Service account JSON as a single-line string. Locally, `serviceAccountKey.json` is used instead. |
 | `RESEND_API_KEY` | No | Enables email. Without it, emails are printed to the server log. |
 | `EXTRA_CORS_ORIGINS` | No | Comma-separated extra frontend origins, e.g. Vercel preview URLs |
+| `RATE_LIMIT_ENABLED` | No | Set to `false` to turn off rate limiting (default `true`) |
+| `TRUSTED_PROXY_HOPS` | No | Proxies in front of the API that append to `X-Forwarded-For` (default `1` for Render; use `0` when the API is exposed directly) |
 
 ### Frontend (`frontend/.env`)
 
@@ -179,12 +181,15 @@ python -m unittest discover -s tests -t .
 
 They cover the resume parser and the API's access rules: what public endpoints expose, who can change jobs, applications and organizations, and upload validation.
 
-Build the frontend to type-check and bundle it:
+Lint, type-check and build the frontend:
 
 ```bash
 cd frontend
-npm run build
+npm run lint
+npm run build   # runs tsc -b, then vite build
 ```
+
+GitHub Actions runs all of these on every push and pull request (`.github/workflows/ci.yml`).
 
 ## Deployment
 
@@ -197,6 +202,7 @@ npm run build
 - Every API request is authenticated with a Firebase ID token verified on the server; access to organization data is checked per request.
 - Public endpoints return only public fields. Invite codes, owner details and recruiter notes are never exposed.
 - Uploads are limited in size and checked by file content, not file name, and stored under random names.
+- Requests are rate-limited per client, with tighter limits on invite-code joins, sign-up sync, uploads and applications.
 
 If you find a vulnerability, please report it privately to the maintainers instead of opening a public issue.
 
@@ -204,7 +210,7 @@ If you find a vulnerability, please report it privately to the maintainers inste
 
 1. Create a branch from `main`.
 2. Keep changes focused, and add or update tests for backend behaviour.
-3. Make sure the backend tests and `npm run build` pass.
+3. Make sure the backend tests, `npm run lint` and `npm run build` pass.
 4. Open a pull request describing what changed and why.
 
 For larger changes, please open an issue first to discuss the approach.

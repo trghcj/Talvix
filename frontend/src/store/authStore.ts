@@ -1,36 +1,58 @@
 import { create } from 'zustand';
-import { 
-  onAuthStateChanged, 
-  signOut, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  GoogleAuthProvider, 
+import {
+  onAuthStateChanged,
+  signOut,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   signInWithPopup,
+  sendPasswordResetEmail,
   updateProfile
 } from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import { apiClient } from '../services/api';
+import type { DbUser, Membership, Organization } from '../types/api';
+
+// Firebase errors look like "Firebase: Error (auth/invalid-credential)."; show something readable instead.
+const FIREBASE_MESSAGES: Record<string, string> = {
+  'auth/invalid-credential': 'Incorrect email or password.',
+  'auth/wrong-password': 'Incorrect email or password.',
+  'auth/user-not-found': 'No account found with that email.',
+  'auth/email-already-in-use': 'An account with this email already exists.',
+  'auth/weak-password': 'Password must be at least 6 characters.',
+  'auth/invalid-email': 'Please enter a valid email address.',
+  'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.',
+  'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
+  'auth/network-request-failed': 'Network error. Check your connection and try again.',
+};
+
+const authErrorMessage = (err: unknown, fallback: string): string => {
+  const { code, message } = (err ?? {}) as { code?: string; message?: string };
+  return (code && FIREBASE_MESSAGES[code]) || message || fallback;
+};
 
 interface AuthState {
   user: User | null;
+  dbUser: DbUser | null;
   activeRole: 'candidate' | 'recruiter';
-  activeOrganization: any | null;
-  organizations: any[];
+  activeOrganization: Organization | null;
+  organizations: Membership[];
   loading: boolean;
   error: string | null;
   isSuperAdmin: boolean;
   isOrgAdmin: boolean;
   isOrgOwner: boolean;
   setUser: (user: User | null) => void;
-  setDbUser: (dbUser: any | null) => void;
+  setDbUser: (dbUser: DbUser | null) => void;
   setActiveRole: (role: 'candidate' | 'recruiter') => void;
-  setActiveOrganization: (org: any | null) => void;
+  setActiveOrganization: (org: Organization | null) => void;
   setError: (error: string | null) => void;
   clearError: () => void;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   fetchDbUser: () => Promise<void>;
   fetchOrganizations: () => Promise<void>;
@@ -47,7 +69,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isSuperAdmin: false,
   isOrgAdmin: false,
   isOrgOwner: false,
-  
+
   setUser: (user) => set({ user, loading: false }),
   setDbUser: (dbUser) => set({ dbUser }),
   setActiveRole: (role) => set({ activeRole: role }),
@@ -58,8 +80,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (email, password) => {
     try {
       await signInWithEmailAndPassword(auth, email, password);
-    } catch (err: any) {
-      set({ error: err.message || 'Failed to login' });
+    } catch (err) {
+      set({ error: authErrorMessage(err, 'Failed to login') });
       throw err;
     }
   },
@@ -67,19 +89,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   register: async (email, password, fullName) => {
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      
+
       // Update Firebase Profile
       await updateProfile(userCredential.user, { displayName: fullName });
-      
+
       // Sync to PostgreSQL Backend
       await apiClient.post('/api/auth/sync', {
         firebase_uid: userCredential.user.uid,
         name: fullName,
         email: email
       });
-      
-    } catch (err: any) {
-      set({ error: err.message || 'Failed to register' });
+
+    } catch (err) {
+      set({ error: authErrorMessage(err, 'Failed to register') });
       throw err;
     }
   },
@@ -88,7 +110,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const provider = new GoogleAuthProvider();
       const userCredential = await signInWithPopup(auth, provider);
-      
+
       // Sync to PostgreSQL Backend
       await apiClient.post('/api/auth/sync', {
         firebase_uid: userCredential.user.uid,
@@ -96,15 +118,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         email: userCredential.user.email || ''
       });
 
-    } catch (err: any) {
-      set({ error: err.message || 'Failed to authenticate with Google' });
+    } catch (err) {
+      set({ error: authErrorMessage(err, 'Failed to authenticate with Google') });
+      throw err;
+    }
+  },
+
+  resetPassword: async (email) => {
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (err) {
+      // Don't reveal whether an account exists for this email.
+      if ((err as { code?: string }).code === 'auth/user-not-found') return;
+      set({ error: authErrorMessage(err, 'Could not send the reset email') });
       throw err;
     }
   },
 
   logout: async () => {
     await signOut(auth);
-    set({ user: null, dbUser: null });
+    // Clear everything tied to the previous account so the next sign-in starts fresh.
+    set({
+      user: null,
+      dbUser: null,
+      activeRole: 'candidate',
+      activeOrganization: null,
+      organizations: [],
+      isSuperAdmin: false,
+      isOrgAdmin: false,
+      isOrgOwner: false,
+    });
   },
 
   fetchDbUser: async () => {
@@ -112,8 +155,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const response = await apiClient.get('/api/auth/me');
       set({ dbUser: response.data, isSuperAdmin: response.data?.is_super_admin === true });
       await get().fetchOrganizations();
-    } catch (err: any) {
-      if (err.response?.status === 404) {
+    } catch (err) {
+      if ((err as { response?: { status?: number } }).response?.status === 404) {
         const user = get().user;
         if (user) {
           try {
@@ -138,13 +181,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   fetchOrganizations: async () => {
     try {
       const response = await apiClient.get('/api/organizations/my');
-      const orgs = response.data;
-      set({ organizations: orgs });
-      if (orgs.length > 0 && !get().activeOrganization) {
-        set({ activeOrganization: orgs[0].organization });
-      } else if (orgs.length === 0) {
-        set({ activeOrganization: null });
-      }
+      const orgs: Membership[] = response.data;
+      // Keep the same organization selected but use its fresh data (e.g. after a rename);
+      // fall back to the first one if it no longer exists (deleted or removed from it).
+      const currentId = get().activeOrganization?.id;
+      const active = orgs.find((m) => m.organization.id === currentId) ?? orgs[0];
+      set({ organizations: orgs, activeOrganization: active?.organization ?? null });
     } catch (err) {
       console.error("Failed to fetch organizations", err);
       set({ organizations: [], isOrgAdmin: false, isOrgOwner: false });
@@ -155,10 +197,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 // Setup a subscriber to recalculate isOrgAdmin when activeOrganization or organizations change
 useAuthStore.subscribe((state) => {
   if (state.activeOrganization && state.organizations.length > 0) {
-    const membership = state.organizations.find((m: any) => m.organization?.id === state.activeOrganization.id);
+    const activeId = state.activeOrganization.id;
+    const membership = state.organizations.find((m) => m.organization?.id === activeId);
     const isOwner = membership?.role === 'owner';
     const isAdmin = isOwner || membership?.role === 'admin';
-    
+
     if (state.isOrgOwner !== isOwner) {
       useAuthStore.setState({ isOrgOwner: isOwner });
     }

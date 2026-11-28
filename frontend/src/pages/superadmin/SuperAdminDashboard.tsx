@@ -1,88 +1,55 @@
-import { useState, useEffect } from 'react';
-import { apiClient } from '../../services/api';
-import { Server, Users, Globe, Briefcase, FileText } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Server, Users, Globe, Briefcase, FileText, ArrowRight } from 'lucide-react';
+import { useApiData } from '../../hooks/useApiData';
+
+interface PlatformMetrics {
+  total_users: number;
+  total_organizations: number;
+  total_jobs: number;
+  total_applications: number;
+}
+
+const CARDS = [
+  { key: 'total_users', label: 'Users', icon: Users, tone: 'bg-blue-500/15 text-blue-500' },
+  { key: 'total_organizations', label: 'Organizations', icon: Globe, tone: 'bg-purple-500/15 text-purple-500' },
+  { key: 'total_jobs', label: 'Jobs', icon: Briefcase, tone: 'bg-emerald-500/15 text-emerald-500' },
+  { key: 'total_applications', label: 'Applications', icon: FileText, tone: 'bg-amber-500/15 text-amber-500' },
+] as const;
 
 export default function SuperAdminDashboard() {
-  const [metrics, setMetrics] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchAnalytics();
-  }, []);
-
-  const fetchAnalytics = async () => {
-    try {
-      setLoading(true);
-      const res = await apiClient.get('/api/superadmin/analytics');
-      setMetrics(res.data);
-    } catch (err) {
-      console.error("Failed to fetch superadmin analytics", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
-  }
+  const { data: metrics, loading, error } = useApiData<PlatformMetrics>('/api/superadmin/analytics');
 
   return (
-    <div className="p-6">
-      <div className="flex items-center gap-3 mb-6">
-        <Server size={28} className="text-indigo-500" />
-        <h1 className="text-2xl font-bold">Platform Overview</h1>
+    <div className="max-w-6xl mx-auto animate-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) flex items-center gap-3">
+            <Server className="w-7 h-7 text-(--accent-primary)" /> Platform overview
+          </h1>
+          <p className="text-(--text-secondary) mt-1">Activity across every organization on Talvix.</p>
+        </div>
+        <Link to="/dashboard/superadmin/organizations" className="inline-flex items-center gap-1.5 font-semibold">
+          All organizations <ArrowRight className="w-4 h-4" />
+        </Link>
       </div>
-      <p className="text-gray-400 mb-8">High-level metrics for the entire Talvix platform.</p>
 
-      {metrics && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white/5 border border-white/10 rounded-xl p-6">
-            <div className="flex items-center gap-4">
-              <div className="bg-blue-500/20 p-3 rounded-lg text-blue-400">
-                <Users size={24} />
-              </div>
+      {error ? (
+        <div className="glass-card p-10 text-center text-(--text-secondary)">Couldn't load platform metrics.</div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {CARDS.map(({ key, label, icon: Icon, tone }) => (
+            <div key={key} className="glass-card p-5 flex items-center gap-4">
+              <div className={`p-3 rounded-xl ${tone}`}><Icon className="w-6 h-6" /></div>
               <div>
-                <p className="text-sm text-gray-400">Total Users</p>
-                <h3 className="text-2xl font-bold">{metrics.total_users}</h3>
+                <p className="text-sm text-(--text-secondary)">{label}</p>
+                {loading || !metrics ? (
+                  <div className="h-8 w-16 mt-1 rounded bg-(--bg-secondary) animate-pulse" />
+                ) : (
+                  <p className="text-2xl font-bold text-(--text-primary)">{metrics[key].toLocaleString()}</p>
+                )}
               </div>
             </div>
-          </div>
-
-          <div className="bg-white/5 border border-white/10 rounded-xl p-6">
-            <div className="flex items-center gap-4">
-              <div className="bg-purple-500/20 p-3 rounded-lg text-purple-400">
-                <Globe size={24} />
-              </div>
-              <div>
-                <p className="text-sm text-gray-400">Organizations</p>
-                <h3 className="text-2xl font-bold">{metrics.total_organizations}</h3>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white/5 border border-white/10 rounded-xl p-6">
-            <div className="flex items-center gap-4">
-              <div className="bg-green-500/20 p-3 rounded-lg text-green-400">
-                <Briefcase size={24} />
-              </div>
-              <div>
-                <p className="text-sm text-gray-400">Total Jobs Posted</p>
-                <h3 className="text-2xl font-bold">{metrics.total_jobs}</h3>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white/5 border border-white/10 rounded-xl p-6">
-            <div className="flex items-center gap-4">
-              <div className="bg-orange-500/20 p-3 rounded-lg text-orange-400">
-                <FileText size={24} />
-              </div>
-              <div>
-                <p className="text-sm text-gray-400">Applications</p>
-                <h3 className="text-2xl font-bold">{metrics.total_applications}</h3>
-              </div>
-            </div>
-          </div>
+          ))}
         </div>
       )}
     </div>

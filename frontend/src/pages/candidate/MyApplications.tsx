@@ -1,170 +1,189 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
-import { apiClient } from '../../services/api';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { Calendar, ClipboardList, ExternalLink, FileText, MessageSquareQuote, PartyPopper, Video } from 'lucide-react';
+import { apiClient } from '../../services/api';
+import { useApiData } from '../../hooks/useApiData';
+import { apiErrorMessage, type Application } from '../../types/api';
+import { EmptyState, PageHeader, Skeleton, StageBadge } from '../../components/ui/kit';
+import { buttonStyles } from '../../components/ui/styles';
 import { safeUrl } from '../../utils/safeUrl';
 
-type ApplicationType = Record<string, any>;
+// The steps a candidate sees; interview stages are shown as one step.
+const STEPS = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
+const stepIndex = (status: string) => ({
+  Applied: 0, Screening: 1, Shortlisted: 1, 'Technical Interview': 2, 'HR Interview': 2, 'Offer Extended': 3, Hired: 4,
+} as Record<string, number>)[status] ?? 0;
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'active', label: 'In progress' },
+  { key: 'offers', label: 'Offers' },
+  { key: 'closed', label: 'Closed' },
+] as const;
+type FilterKey = typeof FILTERS[number]['key'];
+
+const isClosed = (s: string) => s === 'Rejected' || s === 'Withdrawn';
+
+function ProgressSteps({ status }: { status: string }) {
+  if (isClosed(status)) {
+    return <p className="text-sm text-(--text-secondary)">{status === 'Rejected' ? "The company decided not to move forward this time. Keep going — there are more roles waiting." : 'You withdrew this application.'}</p>;
+  }
+  const current = stepIndex(status);
+  return (
+    <ol className="flex items-center gap-2" aria-label={`Progress: ${status}`}>
+      {STEPS.map((step, i) => (
+        <li key={step} className="flex-1 min-w-0">
+          <div className={`h-1.5 rounded-full ${i <= current ? 'bg-(--accent-primary)' : 'bg-(--bg-secondary)'}`} />
+          <p className={`mt-1.5 text-[11px] font-medium truncate ${i === current ? 'text-(--accent-primary)' : i < current ? 'text-(--text-secondary)' : 'text-(--text-muted)'}`}>{step}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 const MyApplications = () => {
-  const [applications, setApplications] = useState<ApplicationType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, reload } = useApiData<Application[]>('/api/applications');
+  const applications = useMemo(() => data ?? [], [data]);
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [accepting, setAccepting] = useState<number | null>(null);
 
-  const fetchApplications = async () => {
+  const counts = useMemo(() => ({
+    all: applications.length,
+    active: applications.filter((a) => !isClosed(a.status) && a.status !== 'Hired' && a.status !== 'Offer Extended').length,
+    offers: applications.filter((a) => a.status === 'Offer Extended' || a.status === 'Hired').length,
+    closed: applications.filter((a) => isClosed(a.status)).length,
+  }), [applications]);
+
+  const visible = applications.filter((a) =>
+    filter === 'all' ? true
+      : filter === 'active' ? !isClosed(a.status) && a.status !== 'Hired' && a.status !== 'Offer Extended'
+        : filter === 'offers' ? a.status === 'Offer Extended' || a.status === 'Hired'
+          : isClosed(a.status));
+
+  const handleAcceptOffer = async (app: Application) => {
+    if (!window.confirm(`Accept the offer for ${app.job?.title}?`)) return;
+    setAccepting(app.id);
     try {
-      const response = await apiClient.get('/api/applications');
-      setApplications(response.data);
-    } catch (error) {
-      console.error("Error fetching applications", error);
+      await apiClient.post(`/api/applications/${app.id}/accept-offer`);
+      toast.success('Offer accepted — congratulations!');
+      reload();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to accept offer'));
     } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchApplications();
-  }, []);
-
-  const handleAcceptOffer = async (appId: number) => {
-    try {
-      await apiClient.post(`/api/applications/${appId}/accept-offer`);
-      toast.success("Offer Accepted! Congratulations!");
-      fetchApplications();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to accept offer");
+      setAccepting(null);
     }
   };
 
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold mb-6" style={{ color: 'var(--text-primary)' }}>My Applications</h1>
+    <div className="max-w-4xl mx-auto animate-fade-in">
+      <PageHeader title="My applications" subtitle="Follow every application from submission to offer." icon={ClipboardList} />
 
       {loading ? (
-        <p style={{ color: 'var(--text-secondary)' }}>Loading applications...</p>
+        <div className="space-y-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
       ) : applications.length === 0 ? (
-        <div style={{ padding: '40px', background: 'var(--bg-card)', borderRadius: '12px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-          You haven't applied to any jobs yet.
-          <br /><br />
-          <Link to="/dashboard/candidate/jobs" style={{ padding: '8px 16px', background: '#6366f1', color: 'var(--text-primary)', borderRadius: '8px', textDecoration: 'none' }}>
-            Browse Jobs
-          </Link>
+        <div className="rounded-2xl bg-(--bg-card) border border-(--border-color)">
+          <EmptyState
+            icon={ClipboardList}
+            title="You haven't applied anywhere yet"
+            description="Find a role you like and apply in one click with your Talvix profile."
+            action={<Link to="/dashboard/candidate/jobs" className={buttonStyles.primary}>Browse jobs</Link>}
+          />
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: '16px' }}>
-          {applications.map(app => (
-            <div key={app.id} style={{ background: 'var(--bg-card)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'var(--text-primary)', marginBottom: '8px' }}>
-                    {app.job?.title} at{' '}
-                    {safeUrl(app.job?.organization?.website_url) ? (
-                      <a href={safeUrl(app.job?.organization?.website_url)} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                        {app.job?.organization?.name}
-                      </a>
-                    ) : (
-                      app.job?.organization?.name
-                    )}
-                  </h3>
-                  <p style={{ color: 'var(--text-secondary)', marginBottom: '8px' }}>Applied on {new Date(app.applied_at).toLocaleDateString()}</p>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '4px' }}>Current Status</p>
-                  <span style={{
-                    padding: '6px 12px',
-                    borderRadius: '4px',
-                    fontSize: '0.9rem',
-                    fontWeight: 'bold',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-secondary)',
-                    color: app.status === 'Rejected' ? '#f87171' : app.status === 'Hired' ? '#4ade80' : '#60a5fa'
-                  }}>
-                    {app.status}
-                  </span>
-                </div>
-              </div>
+        <>
+          <div className="flex flex-wrap gap-2 mb-5" role="tablist" aria-label="Filter applications">
+            {FILTERS.map(({ key, label }) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={filter === key}
+                onClick={() => setFilter(key)}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition ${filter === key ? 'bg-(--accent-primary) text-white' : 'bg-(--bg-card) border border-(--border-color) text-(--text-secondary) hover:text-(--text-primary)'}`}
+              >
+                {label} <span className="opacity-70 ml-0.5">{counts[key]}</span>
+              </button>
+            ))}
+          </div>
 
-              {app.interview && (
-                <div style={{ background: 'var(--bg-secondary)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                  <h4 style={{ color: 'var(--text-primary)', fontWeight: 'bold', marginBottom: '12px' }}>📅 Interview Scheduled</h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    <div>
-                      <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Date & Time</p>
-                      <p style={{ color: '#e2e8f0', fontWeight: '500' }}>{new Date(app.interview.date).toLocaleString()}</p>
+          {visible.length === 0 && <p className="text-center py-12 text-(--text-secondary)">Nothing here right now.</p>}
+
+          <ul className="space-y-4">
+            {visible.map((app) => {
+              const website = safeUrl(app.job?.organization?.website_url);
+              const meetLink = safeUrl(app.interview?.meet_link);
+              const interviewDate = app.interview?.date ? new Date(app.interview.date) : null;
+              const interviewPast = interviewDate ? interviewDate < new Date() : false;
+              return (
+                <li key={app.id} className="rounded-2xl bg-(--bg-card) border border-(--border-color) shadow-(--shadow-sm) overflow-hidden">
+                  <div className="p-5 sm:p-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span className="w-11 h-11 rounded-xl bg-(--bg-secondary) flex items-center justify-center shrink-0 overflow-hidden">
+                          {safeUrl(app.job?.organization?.logo_url)
+                            ? <img src={safeUrl(app.job?.organization?.logo_url)} alt="" className="w-full h-full object-contain bg-white p-1" />
+                            : <span className="font-bold text-(--accent-primary)">{app.job?.organization?.name?.[0] ?? '?'}</span>}
+                        </span>
+                        <div className="min-w-0">
+                          <Link to={`/dashboard/candidate/jobs/${app.job_id}`} className="font-semibold text-(--text-primary)! hover:text-(--accent-primary)! truncate block">{app.job?.title}</Link>
+                          <p className="text-sm text-(--text-secondary)">
+                            {website ? <a href={website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1">{app.job?.organization?.name}<ExternalLink className="w-3 h-3" /></a> : app.job?.organization?.name}
+                            <span className="text-(--text-muted)"> · Applied {new Date(app.applied_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <StageBadge stage={app.status} />
                     </div>
-                    <div>
-                      <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Meeting Link</p>
-                      {new Date(app.interview.date) < new Date() ? (
-                        <p style={{ color: '#ef4444', fontWeight: 'bold' }}>Interview Closed</p>
-                      ) : app.interview.meet_link ? (
-                        <a href={app.interview.meet_link} target="_blank" rel="noopener noreferrer" style={{ color: '#6366f1', textDecoration: 'none', fontWeight: '500' }}>
-                          Join Google Meet
-                        </a>
-                      ) : (
-                        <p style={{ color: '#e2e8f0' }}>TBD</p>
+
+                    <div className="mt-5"><ProgressSteps status={app.status} /></div>
+                  </div>
+
+                  {interviewDate && app.status !== 'Hired' && !isClosed(app.status) && (
+                    <div className="px-5 sm:px-6 py-4 border-t border-(--border-color) bg-amber-500/5 flex flex-wrap items-center justify-between gap-3">
+                      <span className="flex items-center gap-2 text-sm font-medium text-(--text-primary)">
+                        <Calendar className="w-4 h-4 text-amber-500" />
+                        Interview {interviewPast ? 'was on' : 'on'} {interviewDate.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      </span>
+                      {!interviewPast && meetLink && (
+                        <a href={meetLink} target="_blank" rel="noopener noreferrer" className={`${buttonStyles.primary} py-2!`}><Video className="w-4 h-4" /> Join meeting</a>
                       )}
                     </div>
-                    {app.job?.organization?.owner?.email && (
-                      <div style={{ gridColumn: '1 / -1' }}>
-                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Contact Company</p>
-                        <a href={`mailto:${app.job.organization.owner.email}`} style={{ color: '#6366f1', textDecoration: 'none', fontWeight: '500' }}>
-                          {app.job.organization.owner.email}
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+                  )}
 
-              {app.scorecards && app.scorecards.length > 0 && (
-                <div style={{ background: 'var(--bg-secondary)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                  <h4 style={{ color: 'var(--text-primary)', fontWeight: 'bold', marginBottom: '12px' }}>📝 Interview Feedback</h4>
-                  <div style={{ display: 'grid', gap: '12px' }}>
-                    {app.scorecards.map((sc: any) => (
-                      <div key={sc.id} style={{ background: '#2d3748', padding: '12px', borderRadius: '6px' }}>
-                        <p style={{ color: '#e2e8f0', fontWeight: 'bold', marginBottom: '8px' }}>Interviewer: {sc.interviewer_name}</p>
-                        <div style={{ display: 'flex', gap: '12px', marginBottom: '8px' }}>
-                          <span style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Communication: {sc.communication_score}/10</span>
-                          <span style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Technical: {sc.technical_score}/10</span>
-                          <span style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Culture: {sc.culture_score}/10</span>
-                        </div>
-                        {sc.comments && (
-                          <p style={{ color: '#94a3b8', fontSize: '0.9rem', fontStyle: 'italic' }}>"{sc.comments}"</p>
-                        )}
+                  {app.status === 'Offer Extended' && app.offer_letter_url && (
+                    <div className="px-5 sm:px-6 py-4 border-t border-emerald-500/20 bg-emerald-500/8 flex flex-wrap items-center justify-between gap-3">
+                      <span className="flex items-center gap-2 text-sm font-semibold text-emerald-500"><PartyPopper className="w-4 h-4" /> You have an offer!</span>
+                      <div className="flex gap-2">
+                        <a href={safeUrl(app.offer_letter_url)} target="_blank" rel="noopener noreferrer" className={`${buttonStyles.secondary} py-2!`}><FileText className="w-4 h-4" /> Offer letter</a>
+                        <button onClick={() => handleAcceptOffer(app)} disabled={accepting === app.id} className={`${buttonStyles.primary} py-2! bg-emerald-600! hover:bg-emerald-700!`}>
+                          {accepting === app.id ? 'Accepting…' : 'Accept offer'}
+                        </button>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                    </div>
+                  )}
 
-              {app.offer_letter_url && app.status === 'Offer Extended' && (
-                <div style={{ background: '#064e3b', padding: '16px', borderRadius: '8px', border: '1px solid #059669', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <h4 style={{ color: '#34d399', fontWeight: 'bold', marginBottom: '4px' }}>🎉 Offer Extended!</h4>
-                    <p style={{ color: '#a7f3d0', fontSize: '0.9rem' }}>Please review your offer letter and accept it to proceed.</p>
-                  </div>
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <a
-                      href={app.offer_letter_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #34d399', color: '#34d399', borderRadius: '6px', textDecoration: 'none', fontWeight: 'bold', fontSize: '14px' }}
-                    >
-                      View PDF
-                    </a>
-                    <button
-                      onClick={() => handleAcceptOffer(app.id)}
-                      style={{ padding: '8px 16px', background: '#34d399', color: '#064e3b', borderRadius: '6px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}
-                    >
-                      Accept Offer
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+                  {app.scorecards && app.scorecards.length > 0 && (
+                    <details className="group border-t border-(--border-color)">
+                      <summary className="px-5 sm:px-6 py-3.5 cursor-pointer list-none flex items-center gap-2 text-sm font-medium text-(--text-secondary) hover:text-(--text-primary)">
+                        <MessageSquareQuote className="w-4 h-4" /> Interview feedback ({app.scorecards.length})
+                        <span className="ml-auto text-xs group-open:rotate-180 transition">▾</span>
+                      </summary>
+                      <ul className="px-5 sm:px-6 pb-5 space-y-3">
+                        {app.scorecards.map((sc) => (
+                          <li key={sc.id} className="rounded-xl bg-(--bg-secondary)/60 p-4">
+                            <p className="text-sm font-semibold text-(--text-primary)">{sc.interviewer_name}</p>
+                            <p className="text-xs text-(--text-secondary) mt-1">Communication {sc.communication_score}/10 · Technical {sc.technical_score}/10 · Culture {sc.culture_score}/10</p>
+                            {sc.comments && <p className="text-sm text-(--text-primary) mt-2">“{sc.comments}”</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </div>
   );

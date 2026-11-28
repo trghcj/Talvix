@@ -1,223 +1,204 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import toast from 'react-hot-toast';
+import { Users, UserMinus, UserPlus, X } from 'lucide-react';
+import { Spinner } from '../../components/ui/kit';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../services/api';
-import { Users, UserMinus } from 'lucide-react';
+import { useApiData } from '../../hooks/useApiData';
+import { apiErrorMessage } from '../../types/api';
+
+interface Member {
+  id: number;
+  user_id: number;
+  name: string;
+  email: string;
+  role: string;
+  joined_at: string;
+}
+
+const ROLE_STYLES: Record<string, string> = {
+  owner: 'bg-purple-500/15 text-purple-500',
+  admin: 'bg-amber-500/15 text-amber-500',
+  recruiter: 'bg-(--accent-primary)/15 text-(--accent-primary)',
+};
+
+const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
 
 export default function UserManagement() {
-  const { activeOrganization, user, isOrgOwner } = useAuthStore();
-  const [members, setMembers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  
-  // Invite Modal State
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const { activeOrganization, dbUser, isOrgOwner } = useAuthStore();
+  const orgId = activeOrganization?.id;
+  const { data, loading, reload } = useApiData<Member[]>(orgId ? `/api/admin/members?organization_id=${orgId}` : null);
+  const members = data ?? [];
+
+  const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('recruiter');
+  const [inviteRole, setInviteRole] = useState<'recruiter' | 'admin'>('recruiter');
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (activeOrganization) {
-      fetchMembers();
-    }
-  }, [activeOrganization]);
+  const closeInvite = () => {
+    setIsInviteOpen(false);
+    setInviteError(null);
+    setInviteEmail('');
+    setInviteRole('recruiter');
+  };
 
-  const fetchMembers = async () => {
+  const removeMember = async (member: Member) => {
+    if (!window.confirm(`Remove ${member.name} from ${activeOrganization?.name}?`)) return;
     try {
-      setLoading(true);
-      const res = await apiClient.get(`/api/admin/members?organization_id=${activeOrganization.id}`);
-      setMembers(res.data);
+      await apiClient.delete(`/api/admin/members/${member.id}?organization_id=${orgId}`);
+      toast.success(`${member.name} was removed`);
+      reload();
     } catch (err) {
-      console.error("Failed to fetch organization members", err);
-    } finally {
-      setLoading(false);
+      toast.error(apiErrorMessage(err, 'Failed to remove member'));
     }
   };
 
-  const removeMember = async (memberId: number) => {
-    if (!window.confirm("Are you sure you want to remove this member?")) return;
+  const updateRole = async (member: Member, role: string) => {
     try {
-      await apiClient.delete(`/api/admin/members/${memberId}?organization_id=${activeOrganization.id}`);
-      fetchMembers();
+      await apiClient.put(`/api/admin/members/${member.id}/role?organization_id=${orgId}`, { role });
+      toast.success(`${member.name} is now ${role === 'admin' ? 'an admin' : 'a recruiter'}`);
+      reload();
     } catch (err) {
-      console.error("Failed to remove member", err);
-      alert("Failed to remove member");
-    }
-  };
-
-  const handleUpdateRole = async (memberId: number, newRole: string) => {
-    try {
-      await apiClient.put(`/api/admin/members/${memberId}/role?organization_id=${activeOrganization.id}`, { role: newRole });
-      fetchMembers();
-    } catch (err) {
-      console.error("Failed to update member role", err);
-      alert("Failed to update member role");
+      toast.error(apiErrorMessage(err, 'Failed to update role'));
     }
   };
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteEmail.trim()) return;
-    
     try {
       setInviteLoading(true);
       setInviteError(null);
-      await apiClient.post(`/api/admin/members?organization_id=${activeOrganization.id}`, { email: inviteEmail.trim(), role: inviteRole });
-      setInviteEmail('');
-      setInviteRole('recruiter');
-      setIsInviteModalOpen(false);
-      fetchMembers();
-    } catch (err: any) {
-      console.error("Failed to invite member", err);
-      setInviteError(err.response?.data?.detail || "Failed to invite recruiter");
+      await apiClient.post(`/api/admin/members?organization_id=${orgId}`, { email: inviteEmail.trim(), role: inviteRole });
+      toast.success(`${inviteEmail.trim()} was added to the team`);
+      closeInvite();
+      reload();
+    } catch (err) {
+      setInviteError(apiErrorMessage(err, 'Failed to invite member'));
     } finally {
       setInviteLoading(false);
     }
   };
 
-  if (loading && members.length === 0) {
-    return <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
-  }
-
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-5xl mx-auto animate-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
-          <div className="flex items-center gap-3 mb-2">
-            <Users size={28} className="text-blue-500" />
-            <h1 className="text-2xl font-bold">Team Management</h1>
-          </div>
-          <p className="text-gray-400">Manage recruiters for {activeOrganization?.name}</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) flex items-center gap-3">
+            <Users className="w-7 h-7 text-(--accent-primary)" /> Team
+          </h1>
+          <p className="text-(--text-secondary) mt-1">
+            {members.length > 0 ? `${members.length} ${members.length === 1 ? 'member' : 'members'} in ${activeOrganization?.name}` : `People who can access ${activeOrganization?.name}`}
+          </p>
         </div>
-        <button 
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors"
-          onClick={() => setIsInviteModalOpen(true)}
+        <button
+          onClick={() => setIsInviteOpen(true)}
+          className="inline-flex items-center gap-2 bg-(--accent-primary) hover:bg-(--accent-hover) text-white px-4 py-2.5 rounded-xl font-semibold shadow-lg shadow-(color:--accent-glow) transition"
         >
-          Invite Recruiter
+          <UserPlus className="w-4 h-4" /> Add member
         </button>
       </div>
 
-      <div className="bg-white/5 border border-white/10 rounded-xl overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-white/10 bg-white/5 text-gray-400 text-sm">
-              <th className="p-4 font-medium">Name</th>
-              <th className="p-4 font-medium">Email</th>
-              <th className="p-4 font-medium">Role</th>
-              <th className="p-4 font-medium">Joined</th>
-              <th className="p-4 font-medium text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map(member => (
-              <tr key={member.id} className="border-b border-white/5 hover:bg-white/5">
-                <td className="p-4 font-medium">{member.name}</td>
-                <td className="p-4 text-gray-400">{member.email}</td>
-                <td className="p-4">
-                  {isOrgOwner && member.user_id !== user?.id && member.role !== 'owner' ? (
-                    <select
-                      value={member.role}
-                      onChange={(e) => handleUpdateRole(member.id, e.target.value)}
-                      className={`px-2 py-1 rounded text-xs font-medium cursor-pointer border border-transparent hover:border-white/20 outline-none ${
-                        member.role === 'admin' ? 'bg-yellow-500/20 text-yellow-400' : 
-                        'bg-blue-500/20 text-blue-400'
-                      }`}
-                    >
-                      <option value="admin" className="bg-gray-800 text-white">ADMIN</option>
-                      <option value="recruiter" className="bg-gray-800 text-white">RECRUITER</option>
-                    </select>
-                  ) : (
-                    <span className={`px-2 py-1 rounded text-xs font-medium ${
-                      member.role === 'owner' ? 'bg-purple-500/20 text-purple-400' : 
-                      member.role === 'admin' ? 'bg-yellow-500/20 text-yellow-400' : 
-                      'bg-blue-500/20 text-blue-400'
-                    }`}>
-                      {member.role.toUpperCase()}
+      <div className="glass-card overflow-hidden hover:translate-y-0!">
+        {loading ? (
+          <div className="p-12 flex justify-center"><Spinner size={28} /></div>
+        ) : members.length === 0 ? (
+          <p className="p-12 text-center text-(--text-secondary)">No members found in this organization.</p>
+        ) : (
+          <ul className="divide-y divide-(--border-color)">
+            {members.map((member) => {
+              const isMe = member.user_id === dbUser?.id;
+              const canChangeRole = isOrgOwner && !isMe && member.role !== 'owner';
+              const canRemove = !isMe && member.role !== 'owner';
+              return (
+                <li key={member.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 sm:px-6 hover:bg-(--bg-secondary)/50 transition-colors">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-(--accent-primary) to-indigo-500 text-white text-sm font-bold flex items-center justify-center shrink-0">
+                      {initials(member.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-(--text-primary) truncate">
+                        {member.name} {isMe && <span className="text-xs font-medium text-(--text-muted)">(you)</span>}
+                      </p>
+                      <p className="text-sm text-(--text-secondary) truncate">{member.email}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 sm:gap-6 pl-13 sm:pl-0">
+                    {canChangeRole ? (
+                      <select
+                        value={member.role}
+                        onChange={(e) => updateRole(member, e.target.value)}
+                        aria-label={`Role for ${member.name}`}
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold uppercase cursor-pointer outline-none border-0 ${ROLE_STYLES[member.role] ?? ROLE_STYLES.recruiter}`}
+                      >
+                        <option value="admin">Admin</option>
+                        <option value="recruiter">Recruiter</option>
+                      </select>
+                    ) : (
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold uppercase ${ROLE_STYLES[member.role] ?? ROLE_STYLES.recruiter}`}>
+                        {member.role}
+                      </span>
+                    )}
+                    <span className="text-sm text-(--text-muted) w-24 hidden md:inline">
+                      {new Date(member.joined_at).toLocaleDateString()}
                     </span>
-                  )}
-                </td>
-                <td className="p-4 text-gray-400 text-sm">
-                  {new Date(member.joined_at).toLocaleDateString()}
-                </td>
-                <td className="p-4 text-right">
-                  <button 
-                    onClick={() => removeMember(member.id)}
-                    disabled={member.user_id === activeOrganization?.owner_id}
-                    className="text-red-400 hover:bg-red-500/10 p-2 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    title="Remove Access"
-                  >
-                    <UserMinus size={18} />
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {members.length === 0 && (
-              <tr>
-                <td colSpan={5} className="p-8 text-center text-gray-400">
-                  No members found in this organization.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+                    <button
+                      onClick={() => removeMember(member)}
+                      disabled={!canRemove}
+                      className="p-2 rounded-lg text-(--error) hover:bg-(--error)/10 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-colors"
+                      title={canRemove ? 'Remove access' : isMe ? "You can't remove yourself" : "The owner can't be removed"}
+                      aria-label={`Remove ${member.name}`}
+                    >
+                      <UserMinus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
 
-      {/* Invite Modal */}
-      {isInviteModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[#1a1d21] border border-white/10 rounded-xl max-w-md w-full overflow-hidden shadow-2xl">
-            <div className="p-6">
-              <h2 className="text-xl font-bold mb-2">Invite Recruiter</h2>
-              <p className="text-gray-400 text-sm mb-6">Enter the email address of the recruiter you want to invite to {activeOrganization?.name}. They must already have a Talvix account.</p>
-              
-              <form onSubmit={handleInvite}>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-300 mb-2">Email Address</label>
-                  <input 
-                    type="email" 
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    required
-                    className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-blue-500 focus:outline-none transition-colors"
-                    placeholder="recruiter@example.com"
-                  />
-                </div>
-                
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-300 mb-2">Role</label>
-                  <select 
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value)}
-                    className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-blue-500 focus:outline-none transition-colors"
-                  >
-                    <option value="recruiter">Recruiter (No Admin Access)</option>
-                    <option value="admin">Admin (Manage Team & Settings)</option>
-                  </select>
-                </div>
-                
-                {inviteError && (
-                  <div className="bg-red-500/10 border border-red-500/50 text-red-400 p-3 rounded-lg text-sm mb-4">
-                    {inviteError}
-                  </div>
-                )}
-                
-                <div className="flex gap-3 justify-end mt-6">
-                  <button 
-                    type="button"
-                    onClick={() => { setIsInviteModalOpen(false); setInviteError(null); setInviteEmail(''); }}
-                    className="px-4 py-2 text-gray-400 hover:text-white transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    type="submit"
-                    disabled={inviteLoading || !inviteEmail.trim()}
-                    className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-medium transition-colors"
-                  >
-                    {inviteLoading ? 'Inviting...' : 'Send Invite'}
-                  </button>
-                </div>
-              </form>
+      {isInviteOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={closeInvite}>
+          <div role="dialog" aria-modal="true" aria-labelledby="invite-title" className="bg-(--bg-card) border border-(--border-color) rounded-2xl max-w-md w-full shadow-2xl p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4">
+              <h2 id="invite-title" className="text-xl font-bold text-(--text-primary)">Add a team member</h2>
+              <button onClick={closeInvite} className="p-1 rounded-lg text-(--text-muted) hover:text-(--text-primary)" aria-label="Close">
+                <X className="w-5 h-5" />
+              </button>
             </div>
+            <p className="text-sm text-(--text-secondary) mt-1 mb-6">
+              They need a Talvix account first. You can also share your organization's invite code from Settings.
+            </p>
+
+            <form onSubmit={handleInvite} className="space-y-4">
+              <label className="block">
+                <span className="block text-sm font-medium text-(--text-secondary) mb-1.5">Email address</span>
+                <input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} required autoFocus placeholder="recruiter@example.com" className="glass-input w-full px-3 py-2.5" />
+              </label>
+              <label className="block">
+                <span className="block text-sm font-medium text-(--text-secondary) mb-1.5">Role</span>
+                <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as 'recruiter' | 'admin')} className="glass-input w-full px-3 py-2.5">
+                  <option value="recruiter">Recruiter — works on jobs and applicants</option>
+                  <option value="admin">Admin — also manages the team and analytics</option>
+                </select>
+              </label>
+
+              {inviteError && (
+                <p className="rounded-lg p-3 text-sm bg-(--error)/10 text-(--error) border border-(--error)/30">{inviteError}</p>
+              )}
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={closeInvite} className="px-4 py-2 font-medium text-(--text-secondary) hover:text-(--text-primary)">Cancel</button>
+                <button type="submit" disabled={inviteLoading || !inviteEmail.trim()} className="bg-(--accent-primary) hover:bg-(--accent-hover) disabled:opacity-50 text-white px-5 py-2 rounded-xl font-semibold transition">
+                  {inviteLoading ? 'Adding…' : 'Add member'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

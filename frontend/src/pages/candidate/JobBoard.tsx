@@ -122,7 +122,7 @@ const JobBoard = () => {
               <li key={job.id}>
                 <Link
                   to={`/dashboard/candidate/jobs/${job.id}`}
-                  className={`group glass-card flex flex-col md:flex-row md:items-center gap-4 p-5 !text-inherit ${closed ? 'opacity-60' : ''}`}
+                  className={`group glass-card flex flex-col md:flex-row md:items-center gap-4 p-5 text-inherit! ${closed ? 'opacity-60' : ''}`}
                 >
                   <div className="w-12 h-12 rounded-xl bg-(--bg-secondary) flex items-center justify-center shrink-0 overflow-hidden">
                     {job.organization?.logo_url ? (

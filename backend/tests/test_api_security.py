@@ -22,7 +22,7 @@ from app.db.models import (  # noqa: E402
     Application, ApplicationStatus, Candidate, CareerPage, Job, JobStatus,
     Organization, OrganizationMember, User,
 )
-from app.main import app  # noqa: E402
+from app.main import app, rate_limiter  # noqa: E402
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -30,6 +30,7 @@ TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 class ApiTestCase(unittest.TestCase):
     def setUp(self):
+        rate_limiter.reset()
         Base.metadata.drop_all(engine)
         Base.metadata.create_all(engine)
         self.db = TestingSession()
@@ -269,3 +270,28 @@ class UploadValidationTests(ApiTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecruiterDashboardTests(ApiTestCase):
+    def test_dashboard_metrics_timeline_and_top_jobs(self):
+        self._apply(self.open_job)
+        hired = self._apply(self.closed_job)
+        hired.status = ApplicationStatus.hired
+        self.db.commit()
+        self.as_user(self.recruiter)
+        res = self.client.get(f"/api/recruiter/dashboard?organization_id={self.org.id}")
+        self.assertEqual(res.status_code, 200, res.text)
+        data = res.json()
+        self.assertEqual(data["metrics"]["total_applicants"], 2)
+        self.assertEqual(data["metrics"]["hired"], 1)
+        self.assertEqual(data["metrics"]["hiring_rate"], "50.0%")
+        self.assertEqual(data["metrics"]["average_score"], 42)
+        self.assertEqual(data["funnel"]["Applied"], 1)
+        self.assertEqual(len(data["timeline"]), 30)
+        self.assertEqual(sum(d["applications"] for d in data["timeline"]), 2)
+        self.assertEqual({j["title"] for j in data["top_jobs"]}, {"Open role", "Closed role"})
+
+    def test_dashboard_requires_membership(self):
+        self.as_user(self.outsider)
+        res = self.client.get(f"/api/recruiter/dashboard?organization_id={self.org.id}")
+        self.assertEqual(res.status_code, 403)
