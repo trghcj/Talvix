@@ -30,8 +30,9 @@ class UserCreate(UserBase):
 class UserResponse(UserBase):
     id: int
     is_active: bool
+    is_super_admin: bool = False
     created_at: datetime
-    
+
     model_config = ConfigDict(from_attributes=True)
 
 # Candidates

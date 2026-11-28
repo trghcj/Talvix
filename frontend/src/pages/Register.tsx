@@ -14,7 +14,7 @@ export const Register = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [validationError, setValidationError] = useState('');
-  
+
   const { register, loginWithGoogle, error, clearError } = useAuthStore();
   const navigate = useNavigate();
   const redirectTo = useRedirectAfterAuth();
@@ -24,17 +24,17 @@ export const Register = () => {
     e.preventDefault();
     setValidationError('');
     clearError();
-    
+
     if (password !== confirmPassword) {
       setValidationError("Passwords do not match");
       return;
     }
-    
+
     setIsLoading(true);
     try {
       await register(email, password, fullName);
       navigate(redirectTo, { replace: true });
-    } catch (err) {
+    } catch {
       // Error handled by store
     } finally {
       setIsLoading(false);
@@ -45,7 +45,7 @@ export const Register = () => {
     try {
       await loginWithGoogle();
       navigate(redirectTo, { replace: true });
-    } catch (err) {
+    } catch {
       // Error handled by store
     }
   };
@@ -88,7 +88,7 @@ export const Register = () => {
             onChange={(e) => setEmail(e.target.value)}
             required
           />
-          
+
           <Input
             label="Password"
             type="password"
@@ -116,11 +116,11 @@ export const Register = () => {
           <span>Or sign up with</span>
         </div>
 
-        <Button 
-          type="button" 
-          variant="secondary" 
-          fullWidth 
-          size="lg" 
+        <Button
+          type="button"
+          variant="secondary"
+          fullWidth
+          size="lg"
           onClick={handleGoogleSignUp}
           className="google-btn"
         >

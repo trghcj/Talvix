@@ -18,6 +18,11 @@ updates:
       mui:
         patterns:
           - "@mui/*"
+    ignore:
+      # typescript-eslint supports TypeScript < 6.1 only; TS 7 makes `npm run lint` crash.
+      # Remove once typescript-eslint supports TypeScript 7.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
 
   # Maintain dependencies for the Backend (Python/pip)
   - package-ecosystem: "pip"

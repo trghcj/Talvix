@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import Editor from 'react-simple-wysiwyg';
+import Editor, { type ContentEditableEvent } from 'react-simple-wysiwyg';
+import { apiErrorMessage } from '../../types/api';
 import { apiClient } from '../../services/api';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
@@ -24,13 +25,13 @@ const CreateJob = () => {
     application_deadline: '',
     job_category: 'Tech',
   });
-  
+
   const [jdPdfUrl, setJdPdfUrl] = useState<string | null>(null);
   const [isUploadingJd, setIsUploadingJd] = useState(false);
-  
+
   const navigate = useNavigate();
 
-  const handleEditorChange = (e: any) => {
+  const handleEditorChange = (e: ContentEditableEvent) => {
     setDescription(e.target.value);
   };
 
@@ -40,20 +41,21 @@ const CreateJob = () => {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) return void toast.error('Job descriptions must be PDF files.');
+    if (file.size > 10 * 1024 * 1024) return void toast.error('PDFs must be under 10 MB.');
 
     const uploadFormData = new FormData();
     uploadFormData.append('file', file);
 
     setIsUploadingJd(true);
     try {
-      const res = await apiClient.post('/api/jobs/upload-jd', uploadFormData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await apiClient.post('/api/jobs/upload-jd', uploadFormData);
       setJdPdfUrl(res.data.url);
       toast.success("JD PDF uploaded successfully!");
     } catch (err) {
-      toast.error("Failed to upload JD PDF");
+      toast.error(apiErrorMessage(err, "Failed to upload JD PDF"));
       console.error(err);
     } finally {
       setIsUploadingJd(false);
@@ -77,7 +79,7 @@ const CreateJob = () => {
       toast.success("Job posted successfully!");
       navigate('/dashboard/jobs'); // Navigate to job management
     } catch (err) {
-      toast.error("Failed to post job");
+      toast.error(apiErrorMessage(err, "Failed to post job"));
       console.error(err);
     }
   };
@@ -85,7 +87,7 @@ const CreateJob = () => {
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold mb-6" style={{ color: 'var(--text-primary)' }}>Create New Job Posting</h1>
-      
+
       <form onSubmit={handleSubmit} style={{ background: 'var(--bg-card)', padding: '24px', borderRadius: '12px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
           <div>
@@ -172,9 +174,9 @@ const CreateJob = () => {
         <div style={{ marginBottom: '20px' }}>
           <label style={{ display: 'block', marginBottom: '8px', color: 'var(--text-secondary)' }}>Job Description</label>
           <div style={{ background: 'white', color: 'black', borderRadius: '8px', overflow: 'hidden' }}>
-            <Editor 
-              value={description} 
-              onChange={handleEditorChange} 
+            <Editor
+              value={description}
+              onChange={handleEditorChange}
               containerProps={{ style: { height: '200px', marginBottom: '40px' } }}
             />
           </div>

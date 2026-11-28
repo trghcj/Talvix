@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { LogOut, Repeat, Globe, Settings, Users, Shield, Server } from 'lucide-react';
@@ -34,7 +34,7 @@ export const Sidebar = () => {
           <select 
             value={activeOrganization?.id || ''}
             onChange={(e) => {
-              const org = organizations.find((o: any) => o.organization.id === parseInt(e.target.value))?.organization;
+              const org = organizations.find((o) => o.organization.id === Number(e.target.value))?.organization;
               if (org) setActiveOrganization(org);
             }}
             style={{ 
@@ -60,7 +60,7 @@ export const Sidebar = () => {
               e.currentTarget.style.borderColor = 'var(--border)';
             }}
           >
-            {organizations.map((org: any) => (
+            {organizations.map((org) => (
               <option key={org.organization.id} value={org.organization.id}>
                 {org.organization.name}
               </option>

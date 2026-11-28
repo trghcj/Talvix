@@ -2,6 +2,10 @@
 @source "../src";
 @source "./";
 
+/* Make Tailwind dark: classes follow the in-app theme toggle (data-theme), not only the OS setting.
+   No data-theme means the default dark theme. */
+@custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
+
 :root, [data-theme='dark'] {
   /* Dark Mode Color Palette - Premium Sleek Dark */
   --bg-base: #0B0F19;      /* Very dark blue, almost black */

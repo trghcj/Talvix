@@ -3,11 +3,12 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { apiClient } from '../services/api';
 import { useAuthStore } from '../store/authStore';
+import { apiErrorMessage, type Candidate } from '../types/api';
 import './CandidateProfileView.css';
 
 export const CandidateProfileView = () => {
   const { user } = useAuthStore();
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<Candidate | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
 
@@ -51,8 +52,8 @@ export const CandidateProfileView = () => {
       // The response is the newly updated profile with parsed data
       setProfile(res.data);
       alert('Resume parsed successfully! Your profile has been updated.');
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || 'Failed to upload and parse resume.');
+    } catch (err) {
+      alert(apiErrorMessage(err, 'Failed to upload and parse resume.'));
     } finally {
       setUploading(false);
     }
@@ -122,7 +123,7 @@ export const CandidateProfileView = () => {
 
               {profile?.resume_url && (
                 <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.5rem', flexDirection: 'column' }}>
-                  <Button fullWidth onClick={() => window.open(profile.resume_url, '_blank')}>
+                  <Button fullWidth onClick={() => window.open(profile.resume_url ?? undefined, '_blank', 'noopener,noreferrer')}>
                     View Current Resume
                   </Button>
                 </div>

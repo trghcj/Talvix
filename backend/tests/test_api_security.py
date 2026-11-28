@@ -22,7 +22,7 @@ from app.db.models import (  # noqa: E402
     Application, ApplicationStatus, Candidate, CareerPage, Job, JobStatus,
     Organization, OrganizationMember, User,
 )
-from app.main import app  # noqa: E402
+from app.main import app, rate_limiter  # noqa: E402
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -30,6 +30,7 @@ TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 class ApiTestCase(unittest.TestCase):
     def setUp(self):
+        rate_limiter.reset()
         Base.metadata.drop_all(engine)
         Base.metadata.create_all(engine)
         self.db = TestingSession()

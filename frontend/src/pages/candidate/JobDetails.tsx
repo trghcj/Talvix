@@ -102,7 +102,7 @@ const JobDetails = () => {
 
   return (
     <div className="max-w-5xl mx-auto animate-fade-in">
-      <Link to="/dashboard/candidate/jobs" className="inline-flex items-center gap-1.5 text-sm font-medium !text-(--text-secondary) hover:!text-(--text-primary) mb-4">
+      <Link to="/dashboard/candidate/jobs" className="inline-flex items-center gap-1.5 text-sm font-medium text-(--text-secondary)! hover:text-(--text-primary)! mb-4">
         <ArrowLeft className="w-4 h-4" /> Back to jobs
       </Link>
 
@@ -182,7 +182,7 @@ const JobDetails = () => {
               ))}
             </dl>
             {jdPdf && (
-              <a href={jdPdf} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl border border-(--border-color) bg-(--bg-surface) !text-(--text-primary) font-semibold hover:bg-(--bg-secondary) transition">
+              <a href={jdPdf} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl border border-(--border-color) bg-(--bg-surface) text-(--text-primary)! font-semibold hover:bg-(--bg-secondary) transition">
                 <FileText className="w-4 h-4" /> Full job description (PDF)
               </a>
             )}

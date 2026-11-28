@@ -1,31 +1,29 @@
-import { useState, useEffect } from 'react';
 import { useAuthStore } from '../../store/authStore';
-import { apiClient } from '../../services/api';
+import { useApiData } from '../../hooks/useApiData';
 import { Shield, Users, Briefcase, FileText, CheckCircle, Clock, Activity } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 
+interface RecentApplication {
+  id: number;
+  candidate_name: string;
+  job_title: string;
+  current_stage: string | null;
+  applied_at: string;
+}
+
+interface OrgAnalytics {
+  total_jobs: number;
+  total_applications: number;
+  hired_candidates: number;
+  active_recruiters: number;
+  recent_applications: RecentApplication[];
+  stage_distribution: Record<string, number>;
+}
+
 export default function AdminDashboard() {
   const { activeOrganization } = useAuthStore();
-  const [metrics, setMetrics] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (activeOrganization) {
-      fetchAnalytics();
-    }
-  }, [activeOrganization]);
-
-  const fetchAnalytics = async () => {
-    try {
-      setLoading(true);
-      const res = await apiClient.get(`/api/admin/analytics?organization_id=${activeOrganization.id}`);
-      setMetrics(res.data);
-    } catch (err) {
-      console.error("Failed to fetch admin analytics", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const orgId = activeOrganization?.id;
+  const { data: metrics, loading } = useApiData<OrgAnalytics>(orgId ? `/api/admin/analytics?organization_id=${orgId}` : null);
 
   if (loading) {
     return <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
@@ -96,11 +94,11 @@ export default function AdminDashboard() {
                 </div>
                 <h2 className="text-lg font-bold text-[var(--text-primary)]">Pipeline Overview</h2>
               </div>
-              
+
               {metrics.stage_distribution && Object.keys(metrics.stage_distribution).length > 0 ? (
                 <div className="space-y-6 flex-1">
-                  {Object.entries(metrics.stage_distribution).map(([stage, count]: any) => {
-                    const percentage = Math.round((count / metrics.total_applications) * 100);
+                  {Object.entries(metrics.stage_distribution).map(([stage, count]) => {
+                    const percentage = metrics.total_applications ? Math.round((count / metrics.total_applications) * 100) : 0;
                     return (
                       <div key={stage} className="group">
                         <div className="flex justify-between text-sm mb-2">
@@ -108,7 +106,7 @@ export default function AdminDashboard() {
                           <span className="font-bold text-[var(--text-primary)]">{count} <span className="text-[var(--text-muted)] font-normal ml-1">({percentage}%)</span></span>
                         </div>
                         <div className="w-full bg-[var(--bg-secondary)] rounded-full h-2.5 overflow-hidden shadow-inner border border-[var(--border-color)]">
-                          <div 
+                          <div
                             className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-1000 ease-out relative"
                             style={{ width: `${percentage}%` }}
                           >
@@ -137,7 +135,7 @@ export default function AdminDashboard() {
                   <h2 className="text-lg font-bold text-[var(--text-primary)]">Recent Applications</h2>
                 </div>
               </div>
-              
+
               {metrics.recent_applications && metrics.recent_applications.length > 0 ? (
                 <div className="overflow-x-auto flex-1">
                   <table className="w-full text-left border-collapse">
@@ -150,7 +148,7 @@ export default function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="text-sm divide-y divide-[var(--border-glass)]">
-                      {metrics.recent_applications.map((app: any) => (
+                      {metrics.recent_applications.map((app) => (
                         <tr key={app.id} className="hover:bg-[var(--bg-secondary)]/50 transition-colors group">
                           <td className="px-6 py-4">
                             <div className="font-bold text-[var(--text-primary)]">{app.candidate_name}</div>
@@ -159,7 +157,7 @@ export default function AdminDashboard() {
                           <td className="px-6 py-4">
                             <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] shadow-sm">
                               <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] mr-1.5 animate-pulse"></span>
-                              {app.status}
+                              {app.current_stage || 'Applied'}
                             </span>
                           </td>
                           <td className="px-6 py-4 text-right text-[var(--text-secondary)] font-medium">

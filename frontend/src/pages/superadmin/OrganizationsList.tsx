@@ -1,77 +1,86 @@
-import { useState, useEffect } from 'react';
-import { apiClient } from '../../services/api';
-import { Globe, Building } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Globe, Building, Search } from 'lucide-react';
+import { useApiData } from '../../hooks/useApiData';
+
+interface PlatformOrganization {
+  id: number;
+  name: string;
+  owner_id: number;
+  created_at: string;
+  job_count: number;
+}
 
 export default function OrganizationsList() {
-  const [organizations, setOrganizations] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error } = useApiData<PlatformOrganization[]>('/api/superadmin/organizations');
+  const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    fetchOrganizations();
-  }, []);
-
-  const fetchOrganizations = async () => {
-    try {
-      setLoading(true);
-      const res = await apiClient.get('/api/superadmin/organizations');
-      setOrganizations(res.data);
-    } catch (err) {
-      console.error("Failed to fetch organizations", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
-  }
+  const organizations = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = data ?? [];
+    return q ? list.filter((org) => org.name.toLowerCase().includes(q)) : list;
+  }, [data, query]);
 
   return (
-    <div className="p-6">
-      <div className="flex items-center gap-3 mb-8">
-        <Globe size={28} className="text-indigo-500" />
-        <h1 className="text-2xl font-bold">All Organizations</h1>
+    <div className="max-w-6xl mx-auto animate-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) flex items-center gap-3">
+            <Globe className="w-7 h-7 text-(--accent-primary)" /> All organizations
+          </h1>
+          <p className="text-(--text-secondary) mt-1">{data ? `${data.length} organizations on the platform` : 'Every company using Talvix'}</p>
+        </div>
+        <label className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search organizations" aria-label="Search organizations" className="glass-input w-full pl-9 pr-3 py-2.5 text-sm" />
+        </label>
       </div>
 
-      <div className="bg-white/5 border border-white/10 rounded-xl overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-white/10 bg-white/5 text-gray-400 text-sm">
-              <th className="p-4 font-medium">ID</th>
-              <th className="p-4 font-medium">Organization Name</th>
-              <th className="p-4 font-medium">Owner ID</th>
-              <th className="p-4 font-medium text-right">Active Jobs</th>
-              <th className="p-4 font-medium text-right">Created At</th>
-            </tr>
-          </thead>
-          <tbody>
-            {organizations.map(org => (
-              <tr key={org.id} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                <td className="p-4 text-gray-400">#{org.id}</td>
-                <td className="p-4 font-medium flex items-center gap-2">
-                  <Building size={16} className="text-gray-400" />
-                  {org.name}
-                </td>
-                <td className="p-4 text-gray-400">{org.owner_id}</td>
-                <td className="p-4 text-right">
-                  <span className="bg-blue-500/20 text-blue-400 px-2 py-1 rounded text-xs font-medium">
-                    {org.job_count} Jobs
-                  </span>
-                </td>
-                <td className="p-4 text-right text-gray-400 text-sm">
-                  {new Date(org.created_at).toLocaleDateString()}
-                </td>
+      <div className="glass-card overflow-x-auto hover:translate-y-0!">
+        {loading ? (
+          <div className="p-12 flex justify-center"><span className="loader" /></div>
+        ) : error ? (
+          <p className="p-12 text-center text-(--text-secondary)">Couldn't load organizations.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-(--border-color) text-(--text-muted) uppercase text-xs tracking-wide">
+                <th className="px-5 py-3 font-semibold">Organization</th>
+                <th className="px-5 py-3 font-semibold">Owner ID</th>
+                <th className="px-5 py-3 font-semibold text-right">Jobs</th>
+                <th className="px-5 py-3 font-semibold text-right">Created</th>
               </tr>
-            ))}
-            {organizations.length === 0 && (
-              <tr>
-                <td colSpan={5} className="p-8 text-center text-gray-400">
-                  No organizations found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-(--border-color)">
+              {organizations.map((org) => (
+                <tr key={org.id} className="hover:bg-(--bg-secondary)/50 transition-colors">
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-(--accent-primary)/15 text-(--accent-primary) flex items-center justify-center shrink-0">
+                        <Building className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="font-semibold text-(--text-primary)">{org.name}</p>
+                        <p className="text-xs text-(--text-muted)">#{org.id}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3.5 text-(--text-secondary)">{org.owner_id}</td>
+                  <td className="px-5 py-3.5 text-right">
+                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-(--bg-secondary) text-(--text-primary)">{org.job_count}</span>
+                  </td>
+                  <td className="px-5 py-3.5 text-right text-(--text-secondary)">{new Date(org.created_at).toLocaleDateString()}</td>
+                </tr>
+              ))}
+              {organizations.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-5 py-12 text-center text-(--text-secondary)">
+                    {query ? 'No organizations match your search.' : 'No organizations yet.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );

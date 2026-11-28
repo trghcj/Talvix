@@ -7,6 +7,7 @@ import cloudinary
 import cloudinary.uploader
 from contextlib import asynccontextmanager
 from app.core.config import settings
+from app.core.rate_limit import RULES, RateLimiter
 
 cloudinary.config(
     cloud_name=settings.CLOUDINARY_CLOUD_NAME,
@@ -54,6 +55,20 @@ app = FastAPI(title="Talvix API", lifespan=lifespan)
 
 allowed_origins = ["http://localhost:5173", "https://talvix-six.vercel.app"]
 allowed_origins += [o.strip() for o in settings.EXTRA_CORS_ORIGINS.split(",") if o.strip()]
+
+rate_limiter = RateLimiter(
+    RULES,
+    trusted_proxy_hops=settings.TRUSTED_PROXY_HOPS,
+    enabled=settings.RATE_LIMIT_ENABLED,
+)
+
+
+# Registered before CORS so CORS wraps it and 429 responses still carry CORS headers.
+@app.middleware("http")
+async def rate_limit(request, call_next):
+    blocked = rate_limiter.check(request)
+    return blocked if blocked is not None else await call_next(request)
+
 
 # Auth uses a bearer token header, not cookies, so credentials aren't needed.
 app.add_middleware(

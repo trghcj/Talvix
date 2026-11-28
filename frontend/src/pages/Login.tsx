@@ -22,7 +22,7 @@ export const Login = () => {
     try {
       await login(email, password);
       navigate(redirectTo, { replace: true });
-    } catch (err) {
+    } catch {
       // Error is handled by zustand store
     } finally {
       setIsLoading(false);
@@ -33,7 +33,7 @@ export const Login = () => {
     try {
       await loginWithGoogle();
       navigate(redirectTo, { replace: true });
-    } catch (err) {
+    } catch {
       // Error is handled by zustand store
     }
   };
@@ -67,7 +67,7 @@ export const Login = () => {
             onChange={(e) => setEmail(e.target.value)}
             required
           />
-          
+
           <Input
             label="Password"
             type="password"
@@ -95,11 +95,11 @@ export const Login = () => {
           <span>Or continue with</span>
         </div>
 
-        <Button 
-          type="button" 
-          variant="secondary" 
-          fullWidth 
-          size="lg" 
+        <Button
+          type="button"
+          variant="secondary"
+          fullWidth
+          size="lg"
           onClick={handleGoogleSignIn}
           className="google-btn"
         >

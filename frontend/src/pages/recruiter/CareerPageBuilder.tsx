@@ -4,12 +4,13 @@ import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { Copy, ExternalLink } from 'lucide-react';
 import { safeUrl, toSlug } from '../../utils/safeUrl';
+import { apiErrorMessage, type Job } from '../../types/api';
 
 export default function CareerPageBuilder() {
   const { activeOrganization } = useAuthStore();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [formData, setFormData] = useState({
     slug: '',
     title: '',
@@ -39,7 +40,7 @@ export default function CareerPageBuilder() {
         });
 
         // Only show 'Open' jobs in preview
-        setJobs(jobsRes.data.filter((j: any) => j.status === 'Open'));
+        setJobs(jobsRes.data.filter((j: Job) => j.status === 'Open'));
       } catch (error) {
         console.error("Failed to fetch data", error);
         toast.error("Failed to load career page settings.");
@@ -68,14 +69,9 @@ export default function CareerPageBuilder() {
       await apiClient.put(`/api/organizations/${activeOrganization.id}/career-page`, { ...formData, slug });
       setFormData(prev => ({ ...prev, slug }));
       toast.success('Career page settings saved successfully!');
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error saving career page settings", error);
-      const detail = error.response?.data?.detail;
-      // FastAPI validation errors arrive as a list of {loc, msg}
-      const message = Array.isArray(detail)
-        ? detail.map((d: any) => `${d.loc?.[d.loc.length - 1] ?? 'field'}: ${d.msg}`).join('; ')
-        : detail;
-      toast.error(message || "Failed to save settings.");
+      toast.error(apiErrorMessage(error, "Failed to save settings."));
     } finally {
       setSaving(false);
     }
@@ -122,7 +118,7 @@ export default function CareerPageBuilder() {
             href={publicUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--accent-primary)] !text-white font-semibold rounded-lg shadow-sm shadow-[var(--accent-glow)] hover:bg-[var(--accent-hover)] transition-all transform hover:-translate-y-0.5"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--accent-primary)] text-white! font-semibold rounded-lg shadow-sm shadow-[var(--accent-glow)] hover:bg-[var(--accent-hover)] transition-all transform hover:-translate-y-0.5"
           >
             View live page <ExternalLink size={16} />
           </a>

@@ -1,18 +1,19 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { apiErrorMessage, type Application, type Scorecard } from '../../types/api';
 import { useParams, Link } from 'react-router-dom';
 import { apiClient } from '../../services/api';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import type { DropResult } from '@hello-pangea/dnd';
-import { 
-  Search, Filter, ArrowUpDown, Download,
+import {
+  Search, Filter, Download,
   Users, UserCheck, Calendar, Award,
   X, Briefcase, FileText, ChevronRight,
   Inbox, CheckCircle, Trash2
 } from 'lucide-react';
 
-type ApplicationType = Record<string, unknown>;
+type ApplicationType = Application;
 
 const STATUS_CONFIG: Record<string, { color: string, bg: string, border: string }> = {
   'Applied': { color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-900/20', border: 'border-blue-500' },
@@ -27,6 +28,9 @@ const STATUS_CONFIG: Record<string, { color: string, bg: string, border: string 
 
 const STATUSES = Object.keys(STATUS_CONFIG);
 
+const splitSkills = (skills?: string | null): string[] =>
+  (skills || '').split(',').map((s) => s.trim()).filter(Boolean);
+
 const ApplicantManagement = () => {
   const { activeOrganization } = useAuthStore();
   const { jobId } = useParams<{ jobId: string }>();
@@ -34,7 +38,7 @@ const ApplicantManagement = () => {
   const [loading, setLoading] = useState(true);
   const [selectedApplicant, setSelectedApplicant] = useState<ApplicationType | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [scorecards, setScorecards] = useState<any[]>([]);
+  const [scorecards, setScorecards] = useState<Scorecard[]>([]);
   const [newScorecard, setNewScorecard] = useState({ interviewer_name: '', communication_score: 8, technical_score: 8, culture_score: 8, comments: '' });
   const [isGeneratingOffer, setIsGeneratingOffer] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>('');
@@ -59,8 +63,8 @@ const ApplicantManagement = () => {
       setScorecards([...scorecards, res.data]);
       setNewScorecard({ interviewer_name: '', communication_score: 8, technical_score: 8, culture_score: 8, comments: '' });
       toast.success("Scorecard saved!");
-    } catch (e) {
-      toast.error("Failed to save scorecard");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to save scorecard"));
     }
   };
 
@@ -72,8 +76,8 @@ const ApplicantManagement = () => {
       setSelectedApplicant(res.data);
       toast.success("Offer Letter Generated!");
       fetchApplicants();
-    } catch (e: any) {
-      toast.error(e.response?.data?.detail || "Failed to generate offer letter");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to generate offer letter"));
     } finally {
       setIsGeneratingOffer(false);
     }
@@ -82,8 +86,8 @@ const ApplicantManagement = () => {
   const fetchApplicants = useCallback(async () => {
     if (!activeOrganization) return;
     try {
-      const url = jobId 
-        ? `/api/recruiter/applicants?organization_id=${activeOrganization.id}&job_id=${jobId}` 
+      const url = jobId
+        ? `/api/recruiter/applicants?organization_id=${activeOrganization.id}&job_id=${jobId}`
         : `/api/recruiter/applicants?organization_id=${activeOrganization.id}`;
       const response = await apiClient.get(url);
       setApplicants(response.data);
@@ -107,7 +111,7 @@ const ApplicantManagement = () => {
       }
     } catch (error) {
       console.error(error);
-      toast.error("Failed to update status");
+      toast.error(apiErrorMessage(error, "Failed to update status"));
       fetchApplicants();
     }
   };
@@ -140,8 +144,8 @@ const ApplicantManagement = () => {
       setApplicants(prev => prev.filter(a => a.id !== appId));
       if (selectedApplicant?.id === appId) setSelectedApplicant(null);
       toast.success("Applicant deleted successfully");
-    } catch (error) {
-      toast.error("Failed to delete applicant");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Failed to delete applicant"));
     }
   };
 
@@ -155,22 +159,22 @@ const ApplicantManagement = () => {
         meet_link: meetLink,
         duration: 60
       };
-      
+
       if (isUpdate) {
         await apiClient.patch(`/api/applications/${appId}/interview`, payload);
       } else {
         await apiClient.post(`/api/applications/${appId}/interview`, payload);
       }
-      
+
       toast.success("Interview scheduled successfully!");
       fetchApplicants();
-      
+
       if (selectedApplicant && selectedApplicant.id === appId) {
         setSelectedApplicant({ ...selectedApplicant, interview_date: payload.date });
       }
     } catch (error) {
       console.error(error);
-      toast.error("Failed to schedule interview");
+      toast.error(apiErrorMessage(error, "Failed to schedule interview"));
     }
   };
 
@@ -188,13 +192,13 @@ const ApplicantManagement = () => {
 
   const filteredApplicants = useMemo(() => {
     return applicants.filter(a => {
-      const matchesSearch = !searchQuery || 
-        a.candidate?.user?.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      const matchesSearch = !searchQuery ||
+        a.candidate?.user?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         a.job?.title?.toLowerCase().includes(searchQuery.toLowerCase());
-        
+
       const matchesStatus = !filterStatus || a.status === filterStatus;
       const matchesScore = (a.candidate_score || 0) >= filterMinScore;
-      
+
       return matchesSearch && matchesStatus && matchesScore;
     });
   }, [applicants, searchQuery, filterStatus, filterMinScore]);
@@ -213,7 +217,7 @@ const ApplicantManagement = () => {
       `${app.candidate_score || 0}`,
       `"${new Date(app.applied_at).toLocaleDateString()}"`
     ]);
-    
+
     const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
@@ -233,7 +237,7 @@ const ApplicantManagement = () => {
 
   const jobTitle = applicants.length > 0 && jobId ? applicants[0].job?.title : "All Jobs";
 
-  const getInitials = (name: string) => {
+  const getInitials = (name?: string | null) => {
     if (!name) return '??';
     return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
   };
@@ -248,7 +252,7 @@ const ApplicantManagement = () => {
               &larr; Back to Jobs
             </Link>
           )}
-          
+
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="animate-fade-in">
               <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">Application Management</h1>
@@ -268,16 +272,16 @@ const ApplicantManagement = () => {
             <div className="flex items-center gap-3 animate-fade-in" style={{ animationDelay: '0.1s' }}>
               <div className="relative">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input 
-                  type="text" 
-                  placeholder="Search candidates..." 
+                <input
+                  type="text"
+                  placeholder="Search candidates..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   className="pl-9 pr-4 py-2.5 glass-input w-64 text-sm font-medium shadow-sm"
                 />
               </div>
               <div className="relative">
-                <button 
+                <button
                   onClick={() => setShowFilterMenu(!showFilterMenu)}
                   className={`p-2.5 border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] rounded-lg hover:bg-[var(--bg-secondary)] shadow-sm transition-all ${showFilterMenu ? 'ring-2 ring-[var(--accent-primary)] border-transparent' : ''}`}
                 >
@@ -304,7 +308,7 @@ const ApplicantManagement = () => {
                   </div>
                 )}
               </div>
-              <button 
+              <button
                 onClick={exportToCSV}
                 className="inline-flex items-center px-4 py-2.5 bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-lg text-sm font-semibold shadow-sm hover:bg-[var(--bg-secondary)] transition-all"
               >
@@ -351,10 +355,10 @@ const ApplicantManagement = () => {
               {STATUSES.map(status => {
                 const config = STATUS_CONFIG[status];
                 const columnApplicants = filteredApplicants.filter(a => a.status === status);
-                
+
                 return (
-                  <div 
-                    key={status} 
+                  <div
+                    key={status}
                     className="flex flex-col glass-card overflow-hidden w-80 shrink-0 max-h-[calc(100vh-280px)] border-[var(--border-color)] bg-gradient-to-b from-[var(--bg-card)] to-transparent"
                   >
                     {/* Header */}
@@ -368,7 +372,7 @@ const ApplicantManagement = () => {
                     {/* Droppable Area */}
                     <Droppable droppableId={status}>
                       {(provided, snapshot) => (
-                        <div 
+                        <div
                           ref={provided.innerRef}
                           {...provided.droppableProps}
                           className={`flex-1 p-3 overflow-y-auto custom-scrollbar min-h-[150px] transition-colors duration-300 ${snapshot.isDraggingOver ? 'bg-[var(--accent-primary)]/5 backdrop-blur-md' : ''}`}
@@ -395,14 +399,14 @@ const ApplicantManagement = () => {
                                 >
                                   {/* Quick Actions Hover */}
                                   <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex bg-[var(--bg-surface)] shadow-md rounded-lg border border-[var(--border-color)] overflow-hidden z-10">
-                                    <button 
+                                    <button
                                       className="p-2 text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-glow)] border-r border-[var(--border-color)] transition-colors"
                                       title="View Profile"
                                       onClick={(e) => { e.stopPropagation(); setSelectedApplicant(app); }}
                                     >
                                       <FileText className="w-4 h-4" />
                                     </button>
-                                    <button 
+                                    <button
                                       className="p-2 text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
                                       title="Delete Applicant"
                                       onClick={(e) => { e.stopPropagation(); deleteApplicant(app.id); }}
@@ -431,22 +435,13 @@ const ApplicantManagement = () => {
 
                                   {app.candidate?.skills && (
                                     <div className="flex flex-wrap gap-1.5 mb-4">
-                                      {Array.isArray(app.candidate.skills) 
-                                        ? app.candidate.skills.slice(0, 3).map((s: string, i: number) => (
-                                          <span key={i} className="px-2 py-1 bg-[var(--bg-secondary)] text-[var(--text-secondary)] rounded-md text-[10px] font-semibold tracking-wide truncate max-w-[80px] border border-[var(--border-glass)]">
-                                            {s}
-                                          </span>
-                                        ))
-                                        : typeof app.candidate.skills === 'string' 
-                                          ? app.candidate.skills.split(',').slice(0, 3).map((s: string, i: number) => (
-                                            <span key={i} className="px-2 py-1 bg-[var(--bg-secondary)] text-[var(--text-secondary)] rounded-md text-[10px] font-semibold tracking-wide truncate max-w-[80px] border border-[var(--border-glass)]">
-                                              {s.trim()}
-                                            </span>
-                                          ))
-                                          : null
-                                      }
-                                      {Array.isArray(app.candidate.skills) && app.candidate.skills.length > 3 && (
-                                        <span className="px-2 py-1 text-[var(--text-muted)] text-[10px] font-bold">+{app.candidate.skills.length - 3}</span>
+                                      {splitSkills(app.candidate.skills).slice(0, 3).map((skill) => (
+                                        <span key={skill} className="px-2 py-1 bg-[var(--bg-secondary)] text-[var(--text-secondary)] rounded-md text-[10px] font-semibold tracking-wide truncate max-w-[80px] border border-[var(--border-glass)]">
+                                          {skill}
+                                        </span>
+                                      ))}
+                                      {splitSkills(app.candidate.skills).length > 3 && (
+                                        <span className="px-2 py-1 text-[var(--text-muted)] text-[10px] font-bold">+{splitSkills(app.candidate.skills).length - 3}</span>
                                       )}
                                     </div>
                                   )}
@@ -475,14 +470,14 @@ const ApplicantManagement = () => {
       {selectedApplicant && (
         <div className="fixed inset-0 z-50 flex justify-end">
           {/* Backdrop */}
-          <div 
+          <div
             className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
             onClick={() => setSelectedApplicant(null)}
           ></div>
-          
+
           {/* Drawer Panel */}
           <div className="relative w-full max-w-md bg-white dark:bg-[#0b0f19] h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 animate-slide-in-right">
-            
+
             {/* Drawer Header */}
             <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-start bg-slate-50/50 dark:bg-[#111827]/50">
               <div className="flex items-center gap-4">
@@ -497,7 +492,7 @@ const ApplicantManagement = () => {
                   <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{selectedApplicant.job?.title}</p>
                 </div>
               </div>
-              <button 
+              <button
                 onClick={() => setSelectedApplicant(null)}
                 className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
               >
@@ -507,19 +502,19 @@ const ApplicantManagement = () => {
 
             {/* Drawer Content - Scrollable */}
             <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
-              
+
               {/* Score & Status Section */}
               <div className="flex gap-4">
                 <div className="flex-1 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Match Score</p>
-                  <div className="text-3xl font-extrabold tracking-tight" style={{ color: selectedApplicant.candidate_score >= 80 ? '#10B981' : selectedApplicant.candidate_score >= 60 ? '#F59E0B' : '#EF4444' }}>
+                  <div className="text-3xl font-extrabold tracking-tight" style={{ color: (selectedApplicant.candidate_score ?? 0) >= 80 ? '#10B981' : (selectedApplicant.candidate_score ?? 0) >= 60 ? '#F59E0B' : '#EF4444' }}>
                     {selectedApplicant.candidate_score || 0}%
                   </div>
                 </div>
                 <div className="flex-1 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Current Stage</p>
-                  <select 
-                    value={selectedApplicant.status} 
+                  <select
+                    value={selectedApplicant.status}
                     onChange={(e) => {
                       const newStatus = e.target.value;
                       setApplicants(prev => {
@@ -548,11 +543,11 @@ const ApplicantManagement = () => {
                           <Calendar className="w-4 h-4" />
                           Scheduled for {new Date(selectedApplicant.interview_date).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                         </div>
-                        <button 
+                        <button
                           onClick={() => {
                             const meetLink = prompt("Update Google Meet Link:");
                             if(!meetLink) return;
-                            const dateStr = prompt("Update Date/Time (YYYY-MM-DDTHH:MM):", new Date(selectedApplicant.interview_date).toISOString().slice(0, 16));
+                            const dateStr = prompt("Update Date/Time (YYYY-MM-DDTHH:MM):", new Date(selectedApplicant.interview_date ?? Date.now()).toISOString().slice(0, 16));
                             if (dateStr) scheduleInterview(selectedApplicant.id, dateStr, meetLink);
                           }}
                           className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium py-2 rounded-lg text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm"
@@ -563,7 +558,7 @@ const ApplicantManagement = () => {
                     ) : (
                       <div>
                         <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">No interview scheduled yet.</p>
-                        <button 
+                        <button
                           onClick={() => {
                             const meetLink = prompt("Google Meet Link:");
                             if(!meetLink) return;
@@ -591,17 +586,17 @@ const ApplicantManagement = () => {
                           <CheckCircle className="w-4 h-4" />
                           Offer letter generated and sent to candidate.
                         </div>
-                        <a 
-                          href={selectedApplicant.offer_letter_url} 
-                          target="_blank" 
-                          rel="noopener noreferrer" 
+                        <a
+                          href={selectedApplicant.offer_letter_url ?? undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="flex justify-center w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium py-2 rounded-lg text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm"
                         >
                           View PDF Offer Letter
                         </a>
                       </div>
                     ) : (
-                      <button 
+                      <button
                         onClick={generateOfferLetter}
                         disabled={isGeneratingOffer}
                         className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 rounded-lg text-sm transition-colors shadow-sm disabled:opacity-50"
@@ -640,8 +635,8 @@ const ApplicantManagement = () => {
                   {/* Add Scorecard Form */}
                   <div className="bg-slate-50 dark:bg-[#161b22] border border-slate-200 dark:border-slate-800 rounded-xl p-4">
                     <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Add Feedback</h4>
-                    <input 
-                      type="text" placeholder="Interviewer Name" 
+                    <input
+                      type="text" placeholder="Interviewer Name"
                       value={newScorecard.interviewer_name} onChange={e => setNewScorecard({...newScorecard, interviewer_name: e.target.value})}
                       className="w-full mb-3 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm"
                     />
@@ -665,8 +660,8 @@ const ApplicantManagement = () => {
                         </select>
                       </div>
                     </div>
-                    <textarea 
-                      placeholder="Notes / Comments" 
+                    <textarea
+                      placeholder="Notes / Comments"
                       value={newScorecard.comments} onChange={e => setNewScorecard({...newScorecard, comments: e.target.value})}
                       className="w-full mb-3 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm min-h-[60px]"
                     ></textarea>
@@ -681,11 +676,27 @@ const ApplicantManagement = () => {
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3 uppercase tracking-wider">Candidate Profile</h3>
                 <div className="space-y-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-                  
-                  {selectedApplicant.candidate?.experience_years !== undefined && (
+
+                  {selectedApplicant.candidate?.phone && (
+                    <div>
+                      <span className="text-xs text-slate-500 uppercase font-semibold">Phone</span>
+                      <p className="text-sm text-slate-900 dark:text-white mt-1 font-medium">
+                        <a href={`tel:${selectedApplicant.candidate.phone}`}>{selectedApplicant.candidate.phone}</a>
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedApplicant.candidate?.education && (
+                    <div>
+                      <span className="text-xs text-slate-500 uppercase font-semibold">Education</span>
+                      <p className="text-sm text-slate-900 dark:text-white mt-1 font-medium">{selectedApplicant.candidate.education}</p>
+                    </div>
+                  )}
+
+                  {selectedApplicant.candidate?.experience && (
                     <div>
                       <span className="text-xs text-slate-500 uppercase font-semibold">Experience</span>
-                      <p className="text-sm text-slate-900 dark:text-white mt-1 font-medium">{selectedApplicant.candidate.experience_years} Years</p>
+                      <p className="text-sm text-slate-700 dark:text-slate-300 mt-1 whitespace-pre-line line-clamp-6">{selectedApplicant.candidate.experience}</p>
                     </div>
                   )}
 
@@ -693,26 +704,19 @@ const ApplicantManagement = () => {
                     <div>
                       <span className="text-xs text-slate-500 uppercase font-semibold">Skills</span>
                       <div className="flex flex-wrap gap-2 mt-2">
-                        {Array.isArray(selectedApplicant.candidate.skills) 
-                          ? selectedApplicant.candidate.skills.map((s: string, i: number) => (
-                            <span key={i} className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-xs font-medium border border-slate-200 dark:border-slate-700">{s}</span>
-                          ))
-                          : typeof selectedApplicant.candidate.skills === 'string'
-                            ? selectedApplicant.candidate.skills.split(',').map((s: string, i: number) => (
-                              <span key={i} className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-xs font-medium border border-slate-200 dark:border-slate-700">{s.trim()}</span>
-                            ))
-                            : null
-                        }
+                        {splitSkills(selectedApplicant.candidate.skills).map((skill) => (
+                          <span key={skill} className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-xs font-medium border border-slate-200 dark:border-slate-700">{skill}</span>
+                        ))}
                       </div>
                     </div>
                   )}
 
-                  {selectedApplicant.resume_snapshot_url && (
+                  {(selectedApplicant.resume_snapshot_url || selectedApplicant.candidate?.resume_url) && (
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                      <a 
-                        href={selectedApplicant.resume_snapshot_url} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
+                      <a
+                        href={(selectedApplicant.resume_snapshot_url || selectedApplicant.candidate?.resume_url) ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="flex items-center justify-center w-full bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400 font-medium py-2.5 rounded-lg text-sm transition-colors border border-slate-200 dark:border-slate-700"
                       >
                         <FileText className="w-4 h-4 mr-2" />
