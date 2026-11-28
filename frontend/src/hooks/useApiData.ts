@@ -23,7 +23,7 @@ export function useApiData<T>(url: string | null) {
       .get<T>(url)
       .then((res) => { if (!cancelled) setState({ url, version, data: res.data, error: null }); })
       .catch((error) => {
-        console.error(`Failed to load ${url}`, error);
+        console.error('Failed to load %s', url, error);
         if (!cancelled) setState({ url, version, data: null, error });
       });
     return () => { cancelled = true; };
