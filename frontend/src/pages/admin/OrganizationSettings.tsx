@@ -107,7 +107,7 @@ function OrganizationSettingsForm({ activeOrganization }: { activeOrganization: 
                      logoUrl !== (activeOrganization?.logo_url || '');
 
   return (
-    <div className="p-8 max-w-3xl mx-auto animate-fade-in">
+    <div className="max-w-3xl mx-auto animate-fade-in">
       <div className="flex items-center gap-4 mb-8">
         <div className="p-3 bg-[var(--accent-primary)]/10 rounded-xl text-[var(--accent-primary)] shadow-sm border border-[var(--accent-primary)]/20">
           <Settings size={28} />

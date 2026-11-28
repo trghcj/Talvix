@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { FileText, UploadCloud, Camera, CheckCircle2, Briefcase, ArrowRight, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { PageLoader, Spinner } from '../components/ui/kit';
 import { apiClient } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 
@@ -127,9 +128,7 @@ export const CandidateDashboard = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <span className="loader" />
-      </div>
+      <PageLoader />
     );
   }
 
@@ -231,7 +230,7 @@ export const CandidateDashboard = () => {
             >
               {uploading ? (
                 <span className="flex flex-col items-center gap-2 text-sm text-(--text-secondary)">
-                  <span className="loader" /> Reading your resume…
+                  <Spinner size={22} /> Reading your resume…
                 </span>
               ) : (
                 <span className="flex flex-col items-center gap-2">

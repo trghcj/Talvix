@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Globe, Building, Search } from 'lucide-react';
+import { Spinner } from '../../components/ui/kit';
 import { useApiData } from '../../hooks/useApiData';
 
 interface PlatformOrganization {
@@ -37,7 +38,7 @@ export default function OrganizationsList() {
 
       <div className="glass-card overflow-x-auto hover:translate-y-0!">
         {loading ? (
-          <div className="p-12 flex justify-center"><span className="loader" /></div>
+          <div className="p-12 flex justify-center"><Spinner size={28} /></div>
         ) : error ? (
           <p className="p-12 text-center text-(--text-secondary)">Couldn't load organizations.</p>
         ) : (

@@ -1,233 +1,215 @@
-import React, { useState, useEffect } from 'react';
-import { Card } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
+import React, { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Briefcase, Camera, FileText, GraduationCap, Mail, Pencil, Phone, Sparkles, UploadCloud, Wrench } from 'lucide-react';
 import { apiClient } from '../services/api';
 import { useAuthStore } from '../store/authStore';
+import { useApiData } from '../hooks/useApiData';
 import { apiErrorMessage, type Candidate } from '../types/api';
-import './CandidateProfileView.css';
+import { Avatar, Badge, EmptyState, PageLoader, Panel, Spinner } from '../components/ui/kit';
+import { buttonStyles } from '../components/ui/styles';
+import { safeUrl } from '../utils/safeUrl';
+
+const MAX_RESUME_MB = 5;
+const MAX_IMAGE_MB = 2;
+
+interface ExperienceEntry { title: string; subtitle?: string; points: string[] }
+
+/** Turns free-text experience (as written or parsed from a resume) into entries with bullet points. */
+const parseExperience = (text: string): ExperienceEntry[] => {
+  const entries: ExperienceEntry[] = [];
+  let current: ExperienceEntry | null = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^[•\-*▪◦]/.test(line)) {
+      if (!current) { current = { title: 'Experience', points: [] }; entries.push(current); }
+      current.points.push(line.replace(/^[•\-*▪◦]\s*/, ''));
+    } else if (current && current.points.length > 0 && /^[a-z(]/.test(line)) {
+      current.points[current.points.length - 1] += ` ${line}`; // wrapped bullet line
+    } else {
+      const [title, ...rest] = line.split(/\s[–—-]\s/);
+      current = { title: title.trim(), subtitle: rest.join(' – ').trim() || undefined, points: [] };
+      entries.push(current);
+    }
+  }
+  return entries;
+};
 
 export const CandidateProfileView = () => {
-  const { user } = useAuthStore();
-  const [profile, setProfile] = useState<Candidate | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { user, dbUser } = useAuthStore();
+  const { data: profile, loading, setData } = useApiData<Candidate>('/api/candidate/profile');
   const [uploading, setUploading] = useState(false);
+  const resumeInput = useRef<HTMLInputElement>(null);
 
-  const fetchProfile = async () => {
-    try {
-      const res = await apiClient.get('/api/candidate/profile');
-      setProfile(res.data);
-    } catch (err) {
-      console.error("Failed to load profile", err);
-    } finally {
-      setLoading(false);
-    }
+  const experience = useMemo(() => parseExperience(profile?.experience || ''), [profile?.experience]);
+
+  const upload = async (endpoint: string, file: File, success: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post<Candidate>(endpoint, formData);
+    setData(() => res.data);
+    toast.success(success);
   };
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchProfile();
-  }, []);
 
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
     e.target.value = '';
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      alert('Only PDF files are allowed');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Resumes must be under 5 MB');
-      return;
-    }
-
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) return void toast.error('Please upload your resume as a PDF.');
+    if (file.size > MAX_RESUME_MB * 1024 * 1024) return void toast.error(`Resumes must be under ${MAX_RESUME_MB} MB.`);
     setUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-
     try {
-      // The backend will now parse the resume and update the profile!
-      const res = await apiClient.post('/api/candidate/resume', formData);
-      // The response is the newly updated profile with parsed data
-      setProfile(res.data);
-      alert('Resume parsed successfully! Your profile has been updated.');
+      await upload('/api/candidate/resume', file, 'Resume uploaded — your profile was updated from it.');
     } catch (err) {
-      alert(apiErrorMessage(err, 'Failed to upload and parse resume.'));
+      toast.error(apiErrorMessage(err, 'Failed to upload resume.'));
     } finally {
       setUploading(false);
     }
   };
 
-  if (loading) return <div className="layout-loader"><span className="loader"></span></div>;
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return void toast.error('Please choose an image file.');
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) return void toast.error(`Images must be under ${MAX_IMAGE_MB} MB.`);
+    try {
+      await upload('/api/candidate/profile-picture', file, 'Profile photo updated');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to upload photo.'));
+    }
+  };
 
-  const skillsList = profile?.skills ? profile.skills.split(',').map((s: string) => s.trim()) : [];
+  if (loading) return <PageLoader />;
+
+  const name = dbUser?.name || user?.displayName || user?.email?.split('@')[0] || 'Your profile';
+  const skills = (profile?.skills || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const resume = safeUrl(profile?.resume_url);
+  const checklist = [
+    { done: !!resume, label: 'Upload your resume' },
+    { done: !!profile?.phone, label: 'Add a phone number' },
+    { done: !!profile?.education, label: 'Add your education' },
+    { done: skills.length > 0, label: 'List your skills' },
+    { done: !!profile?.experience, label: 'Describe your experience' },
+    { done: !!profile?.profile_picture_url, label: 'Add a profile photo' },
+  ];
+  const completion = Math.round((checklist.filter((c) => c.done).length / checklist.length) * 100);
 
   return (
-    <div className="profile-view-container animate-fade-in">
-      <div className="breadcrumb">
-        <span>Candidates</span> <span className="separator">&gt;</span> <span className="current">My Profile</span>
-      </div>
-
-      <div className="profile-grid">
-        {/* LEFT COLUMN: Profile Summary */}
-        <div className="profile-sidebar">
-          <Card padding="none" className="profile-card">
-            <div className="cover-photo">
-              <span className="verified-badge">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                </svg>
-                Verified
+    <div className="max-w-6xl mx-auto animate-fade-in space-y-6">
+      {/* Hero */}
+      <section className="rounded-3xl overflow-hidden bg-(--bg-card) border border-(--border-color) shadow-(--shadow-sm)">
+        <div className="h-32 sm:h-40 bg-linear-to-r from-[#0645D6] via-[#2563EB] to-[#7C3AED] relative">
+          <div className="absolute inset-0 opacity-30 bg-[radial-gradient(circle_at_20%_20%,white,transparent_45%)]" />
+        </div>
+        <div className="px-5 sm:px-8 pb-6">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-4 -mt-12 sm:-mt-14">
+            <label className="relative w-28 h-28 rounded-full ring-4 ring-(--bg-card) cursor-pointer group shrink-0" title="Change photo">
+              <Avatar name={name} src={profile?.profile_picture_url} size={112} />
+              <span className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                <Camera className="w-6 h-6 text-white" />
               </span>
-            </div>
-
-            <div className="profile-info-section">
-              <div className="avatar-wrapper" style={{ overflow: 'hidden', borderRadius: '50%' }}>
-                {profile?.profile_picture_url ? (
-                  <img src={profile.profile_picture_url} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  <div className="avatar-image">{user?.displayName?.charAt(0).toUpperCase() || user?.email?.charAt(0).toUpperCase()}</div>
-                )}
-              </div>
-
-              <div className="profile-header-text">
-                <h2>{user?.displayName || user?.email?.split('@')[0]}</h2>
-                <span className="role-badge">Candidate</span>
-              </div>
-
-              {skillsList.length > 0 && (
-                <div className="info-group">
-                  <h3>Skills</h3>
-                  <div className="tag-list">
-                    {skillsList.map((skill: string, idx: number) => (
-                      <span key={idx} className="tag">{skill}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="location-grid">
-                {profile?.phone && (
-                  <div className="info-box">
-                    <span className="info-label">Phone</span>
-                    <span className="info-value">{profile.phone}</span>
-                  </div>
-                )}
-                <div className="info-box">
-                  <span className="info-label">Email</span>
-                  <span className="info-value" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.email}</span>
-                </div>
-              </div>
-
-              {profile?.resume_url && (
-                <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.5rem', flexDirection: 'column' }}>
-                  <Button fullWidth onClick={() => window.open(profile.resume_url ?? undefined, '_blank', 'noopener,noreferrer')}>
-                    View Current Resume
-                  </Button>
-                </div>
-              )}
-
-              <div style={{ marginTop: profile?.resume_url ? '0.5rem' : '1.5rem' }}>
-                <input
-                  type="file"
-                  accept=".pdf"
-                  onChange={handleResumeUpload}
-                  style={{ display: 'none' }}
-                  id="profile-resume-upload"
-                />
-                <label htmlFor="profile-resume-upload" style={{ width: '100%', display: 'block' }}>
-                  <Button type="button" variant={profile?.resume_url ? "outline" : "primary"} fullWidth onClick={() => document.getElementById('profile-resume-upload')?.click()} isLoading={uploading}>
-                    {profile?.resume_url ? "Update Resume" : "Upload Resume (PDF)"}
-                  </Button>
-                </label>
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={handlePhotoUpload} />
+            </label>
+            <div className="flex-1 min-w-0 sm:pb-1">
+              <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) truncate">{name}</h1>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-(--text-secondary)">
+                {user?.email && <span className="inline-flex items-center gap-1.5"><Mail className="w-4 h-4" />{user.email}</span>}
+                {profile?.phone && <span className="inline-flex items-center gap-1.5"><Phone className="w-4 h-4" />{profile.phone}</span>}
               </div>
             </div>
-          </Card>
+            <div className="flex flex-wrap gap-2 sm:pb-1">
+              <Link to="/dashboard" className={buttonStyles.secondary}><Pencil className="w-4 h-4" /> Edit details</Link>
+              {resume && <a href={resume} target="_blank" rel="noopener noreferrer" className={buttonStyles.secondary}><FileText className="w-4 h-4" /> Resume</a>}
+              <button onClick={() => resumeInput.current?.click()} disabled={uploading} className={buttonStyles.primary}>
+                {uploading ? <Spinner size={16} /> : <><UploadCloud className="w-4 h-4" /> {resume ? 'Replace resume' : 'Upload resume'}</>}
+              </button>
+              <input ref={resumeInput} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={handleResumeUpload} />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6">
+          <Panel title={<span className="inline-flex items-center gap-2"><Briefcase className="w-4 h-4 text-(--accent-primary)" /> Experience</span>}>
+            {experience.length === 0 ? (
+              <EmptyState icon={Briefcase} title="No experience added yet" description="Upload your resume to fill this in automatically, or write it yourself." action={<Link to="/dashboard" className={buttonStyles.secondary}>Add experience</Link>} />
+            ) : (
+              <ol className="relative">
+                {experience.map((entry, i) => (
+                  <li key={i} className="relative pl-8 pb-6 last:pb-0">
+                    {i < experience.length - 1 && <span className="absolute left-[7px] top-5 bottom-0 w-px bg-(--border-color-light)" />}
+                    <span className="absolute left-0 top-1.5 w-[15px] h-[15px] rounded-full border-[3px] border-(--accent-primary) bg-(--bg-card)" />
+                    <h3 className="font-semibold text-(--text-primary)">{entry.title}</h3>
+                    {entry.subtitle && <p className="text-sm text-(--accent-primary) font-medium">{entry.subtitle}</p>}
+                    {entry.points.length > 0 && (
+                      <ul className="mt-2 space-y-1.5">
+                        {entry.points.map((point, j) => (
+                          <li key={j} className="flex gap-2 text-sm text-(--text-secondary) leading-relaxed">
+                            <span className="mt-2 w-1 h-1 rounded-full bg-(--text-muted) shrink-0" />
+                            {point}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Panel>
+
+          <Panel title={<span className="inline-flex items-center gap-2"><GraduationCap className="w-4 h-4 text-(--accent-primary)" /> Education</span>}>
+            {profile?.education ? (
+              <div className="flex items-start gap-4">
+                <span className="w-11 h-11 rounded-xl bg-(--accent-primary)/12 text-(--accent-primary) flex items-center justify-center shrink-0"><GraduationCap className="w-5 h-5" /></span>
+                <p className="font-medium text-(--text-primary) pt-2.5">{profile.education}</p>
+              </div>
+            ) : (
+              <p className="text-sm text-(--text-secondary)">Not added yet.</p>
+            )}
+          </Panel>
         </div>
 
-        {/* RIGHT COLUMN: Detailed Info */}
-        <div className="profile-main">
-
-          <Card className="about-card">
-            <h3 className="section-title">Professional Experience</h3>
-            {(() => {
-              if (!profile?.experience) {
-                return (
-                  <p className="bio-text" style={{ whiteSpace: 'pre-line' }}>
-                    No experience details added yet. Edit your profile in the Dashboard to add your experience.
-                  </p>
-                );
-              }
-
-              const lines = profile.experience.split('\n').map((l: string) => l.trim()).filter((l: string) => l);
-              const jobs: { title: string, content: string[] }[] = [];
-              let currentJob: { title: string, content: string[] } | null = null;
-
-              lines.forEach((line: string) => {
-                if (line.startsWith('•') || line.startsWith('-') || line.startsWith('*')) {
-                  if (!currentJob) {
-                    currentJob = { title: "Experience", content: [] };
-                    jobs.push(currentJob);
-                  }
-                  currentJob.content.push(line);
-                } else if (currentJob && !/^[A-Z]/.test(line[0])) {
-                  if (currentJob.content.length > 0) {
-                    currentJob.content[currentJob.content.length - 1] += ' ' + line;
-                  } else {
-                    currentJob.content.push(line);
-                  }
-                } else {
-                  currentJob = { title: line, content: [] };
-                  jobs.push(currentJob);
-                }
-              });
-
-              if (jobs.length === 0) {
-                return <p className="bio-text">{profile.experience}</p>;
-              }
-
-              return (
-                <div className="experience-list">
-                  {jobs.map((job, idx) => (
-                    <div key={idx} className="experience-item">
-                      <div className="exp-timeline">
-                        <div className="exp-dot"></div>
-                        {idx < jobs.length - 1 && <div className="exp-line"></div>}
-                      </div>
-                      <div className="exp-content">
-                        <h4>{job.title.split('–')[0]?.trim() || job.title}</h4>
-                        {job.title.includes('–') && (
-                          <span className="exp-company">{job.title.substring(job.title.indexOf('–') + 1).trim()}</span>
-                        )}
-                        <ul style={{ listStyleType: 'none', padding: 0, marginTop: '0.5rem' }}>
-                          {job.content.map((point, i) => (
-                            <li key={i} style={{ marginBottom: '0.5rem', fontSize: '0.875rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
-                              <span style={{ color: 'var(--accent-primary)', flexShrink: 0 }}>•</span>
-                              <span>{point.replace(/^[•\-*]\s*/, '')}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
-          </Card>
-
-          <Card className="education-card mt-4">
-            <h3 className="section-title">Education</h3>
-            <div className="education-item">
-              <div className="edu-icon">🎓</div>
-              <div className="edu-content">
-                <h4>{profile?.education || "Not specified"}</h4>
-                <span className="edu-school">College / University</span>
+        <div className="space-y-6">
+          <Panel title="Profile strength">
+            <div className="flex items-center gap-4 mb-5">
+              <div className="relative w-16 h-16 shrink-0">
+                <svg viewBox="0 0 36 36" className="w-16 h-16 -rotate-90">
+                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--bg-secondary)" strokeWidth="4" />
+                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent-primary)" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${completion * 0.974} 100`} />
+                </svg>
+                <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-(--text-primary)">{completion}%</span>
               </div>
+              <p className="text-sm text-(--text-secondary)">
+                {completion === 100 ? 'Your profile is complete. Recruiters see everything they need.' : 'Complete profiles get higher match scores with recruiters.'}
+              </p>
             </div>
-          </Card>
+            <ul className="space-y-2">
+              {checklist.map(({ done, label }) => (
+                <li key={label} className={`flex items-center gap-2.5 text-sm ${done ? 'text-(--text-muted) line-through' : 'text-(--text-primary)'}`}>
+                  <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${done ? 'bg-(--success) border-(--success)' : 'border-(--border-color-light)'}`}>
+                    {done && <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 text-white"><path d="M2 6l3 3 5-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
+                  </span>
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </Panel>
 
+          <Panel title={<span className="inline-flex items-center gap-2"><Wrench className="w-4 h-4 text-(--accent-primary)" /> Skills</span>}>
+            {skills.length ? (
+              <div className="flex flex-wrap gap-2">
+                {skills.map((skill) => <Badge key={skill} tone="blue">{skill}</Badge>)}
+              </div>
+            ) : (
+              <p className="text-sm text-(--text-secondary) flex items-start gap-2">
+                <Sparkles className="w-4 h-4 mt-0.5 text-(--accent-primary) shrink-0" />
+                Upload your resume and we'll detect your skills automatically.
+              </p>
+            )}
+          </Panel>
         </div>
       </div>
     </div>

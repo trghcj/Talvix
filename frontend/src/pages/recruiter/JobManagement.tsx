@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Plus, Users, Search, Briefcase } from 'lucide-react';
+import { Spinner } from '../../components/ui/kit';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { useApiData } from '../../hooks/useApiData';
@@ -29,7 +30,7 @@ const JobManagement = () => {
     try {
       await apiClient.patch(`/api/jobs/${job.id}/status`, { status });
       setData((prev) => prev?.map((j) => (j.id === job.id ? { ...j, status } : j)) ?? null);
-      toast.success(status === 'Open' ? 'Job reopened' : 'Job closed');
+      toast.success(status === 'Open' ? (job.status === 'Draft' ? 'Job published' : 'Job reopened') : 'Job closed');
     } catch (err) {
       toast.error(apiErrorMessage(err, 'Failed to update the job'));
     }
@@ -91,7 +92,7 @@ const JobManagement = () => {
 
           <div className="glass-card overflow-x-auto hover:translate-y-0!">
             {loading ? (
-              <div className="p-12 flex justify-center"><span className="loader" /></div>
+              <div className="p-12 flex justify-center"><Spinner size={28} /></div>
             ) : (
               <table className="w-full text-left text-sm min-w-180">
                 <thead>
@@ -128,7 +129,7 @@ const JobManagement = () => {
                             {job.status === 'Open' ? (
                               <button onClick={() => setStatus(job, 'Closed')} className="px-3 py-1.5 rounded-lg font-semibold text-amber-500 hover:bg-amber-500/10">Close</button>
                             ) : (
-                              <button onClick={() => setStatus(job, 'Open')} className="px-3 py-1.5 rounded-lg font-semibold text-(--success) hover:bg-(--success)/10">Reopen</button>
+                              <button onClick={() => setStatus(job, 'Open')} className="px-3 py-1.5 rounded-lg font-semibold text-(--success) hover:bg-(--success)/10">{job.status === 'Draft' ? 'Publish' : 'Reopen'}</button>
                             )}
                           </div>
                         </td>

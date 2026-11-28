@@ -1,738 +1,584 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
-import { apiErrorMessage, type Application, type Scorecard } from '../../types/api';
-import { useParams, Link } from 'react-router-dom';
-import { apiClient } from '../../services/api';
+import { useEffect, useState, useMemo } from 'react';
+import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { useAuthStore } from '../../store/authStore';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import type { DropResult } from '@hello-pangea/dnd';
 import {
-  Search, Filter, Download,
-  Users, UserCheck, Calendar, Award,
-  X, Briefcase, FileText, ChevronRight,
-  Inbox, CheckCircle, Trash2
+  Search, SlidersHorizontal, Download, Users, UserCheck, Calendar, Award, CheckCircle2,
+  X, FileText, Inbox, Trash2, LayoutGrid, List, Mail, Phone, GraduationCap, Briefcase, Video, Star,
 } from 'lucide-react';
+import { apiClient } from '../../services/api';
+import { useApiData } from '../../hooks/useApiData';
+import { useAuthStore } from '../../store/authStore';
+import { apiErrorMessage, type Application, type Scorecard } from '../../types/api';
+import { Avatar, Badge, EmptyState, PageHeader, Spinner, StageBadge, StatCard } from '../../components/ui/kit';
+import { buttonStyles, fieldStyles, stageColor } from '../../components/ui/styles';
+import { safeUrl } from '../../utils/safeUrl';
 
-type ApplicationType = Application;
-
-const STATUS_CONFIG: Record<string, { color: string, bg: string, border: string }> = {
-  'Applied': { color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-900/20', border: 'border-blue-500' },
-  'Screening': { color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-50 dark:bg-purple-900/20', border: 'border-purple-500' },
-  'Shortlisted': { color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-50 dark:bg-orange-900/20', border: 'border-orange-500' },
-  'Technical Interview': { color: 'text-yellow-600 dark:text-yellow-400', bg: 'bg-yellow-50 dark:bg-yellow-900/20', border: 'border-yellow-500' },
-  'HR Interview': { color: 'text-green-600 dark:text-green-400', bg: 'bg-green-50 dark:bg-green-900/20', border: 'border-green-500' },
-  'Offer Extended': { color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-900/20', border: 'border-emerald-500' },
-  'Hired': { color: 'text-teal-600 dark:text-teal-400', bg: 'bg-teal-50 dark:bg-teal-900/20', border: 'border-teal-500' },
-  'Rejected': { color: 'text-red-600 dark:text-red-400', bg: 'bg-red-50 dark:bg-red-900/20', border: 'border-red-500' },
-};
-
-const STATUSES = Object.keys(STATUS_CONFIG);
+const STATUSES = ['Applied', 'Screening', 'Shortlisted', 'Technical Interview', 'HR Interview', 'Offer Extended', 'Hired', 'Rejected', 'Withdrawn'];
+const INTERVIEW_STAGES = ['Technical Interview', 'HR Interview'];
+const EMPTY_SCORECARD = { interviewer_name: '', communication_score: 7, technical_score: 7, culture_score: 7, comments: '' };
 
 const splitSkills = (skills?: string | null): string[] =>
   (skills || '').split(',').map((s) => s.trim()).filter(Boolean);
 
+const scoreTone = (score: number) => (score >= 80 ? 'emerald' : score >= 60 ? 'amber' : 'rose');
+
+/** Quote a CSV cell, and neutralise values a spreadsheet would run as a formula. */
+const csvCell = (value: unknown) => {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+const toLocalInput = (iso?: string | null) => {
+  const d = iso ? new Date(iso) : new Date(Date.now() + 86_400_000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
 const ApplicantManagement = () => {
   const { activeOrganization } = useAuthStore();
   const { jobId } = useParams<{ jobId: string }>();
-  const [applicants, setApplicants] = useState<ApplicationType[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedApplicant, setSelectedApplicant] = useState<ApplicationType | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [view, setView] = useState<'board' | 'list'>('board');
   const [searchQuery, setSearchQuery] = useState('');
-  const [scorecards, setScorecards] = useState<Scorecard[]>([]);
-  const [newScorecard, setNewScorecard] = useState({ interviewer_name: '', communication_score: 8, technical_score: 8, culture_score: 8, comments: '' });
-  const [isGeneratingOffer, setIsGeneratingOffer] = useState(false);
-  const [filterStatus, setFilterStatus] = useState<string>('');
-  const [filterMinScore, setFilterMinScore] = useState<number>(0);
-  const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [filterStatus, setFilterStatus] = useState('');
+  const [filterMinScore, setFilterMinScore] = useState(0);
+  const [showFilters, setShowFilters] = useState(false);
 
-  useEffect(() => {
-    if (selectedApplicant) {
-      apiClient.get(`/api/applications/${selectedApplicant.id}/scorecards`)
-        .then(res => setScorecards(res.data))
-        .catch(err => console.error("Error fetching scorecards", err));
-    } else {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setScorecards([]);
-    }
-  }, [selectedApplicant]);
+  const applicantsUrl = activeOrganization
+    ? `/api/recruiter/applicants?organization_id=${activeOrganization.id}${jobId ? `&job_id=${jobId}` : ''}`
+    : null;
+  const { data, loading, setData } = useApiData<Application[]>(applicantsUrl);
+  const applicants = useMemo(() => data ?? [], [data]);
+  const setApplicants = (update: (prev: Application[]) => Application[]) => setData((prev) => update(prev ?? []));
 
-  const submitScorecard = async () => {
-    if (!selectedApplicant || !newScorecard.interviewer_name) return toast.error("Interviewer name is required");
-    try {
-      const res = await apiClient.post(`/api/applications/${selectedApplicant.id}/scorecards`, newScorecard);
-      setScorecards([...scorecards, res.data]);
-      setNewScorecard({ interviewer_name: '', communication_score: 8, technical_score: 8, culture_score: 8, comments: '' });
-      toast.success("Scorecard saved!");
-    } catch (err) {
-      toast.error(apiErrorMessage(err, "Failed to save scorecard"));
-    }
-  };
+  const selected = applicants.find((a) => a.id === selectedId) ?? null;
 
-  const generateOfferLetter = async () => {
-    if (!selectedApplicant) return;
-    setIsGeneratingOffer(true);
-    try {
-      const res = await apiClient.post(`/api/applications/${selectedApplicant.id}/generate-offer`);
-      setSelectedApplicant(res.data);
-      toast.success("Offer Letter Generated!");
-      fetchApplicants();
-    } catch (err) {
-      toast.error(apiErrorMessage(err, "Failed to generate offer letter"));
-    } finally {
-      setIsGeneratingOffer(false);
-    }
-  };
+  const patchLocal = (appId: number, changes: Partial<Application>) =>
+    setApplicants((prev) => prev.map((a) => (a.id === appId ? { ...a, ...changes } : a)));
 
-  const fetchApplicants = useCallback(async () => {
-    if (!activeOrganization) return;
-    try {
-      const url = jobId
-        ? `/api/recruiter/applicants?organization_id=${activeOrganization.id}&job_id=${jobId}`
-        : `/api/recruiter/applicants?organization_id=${activeOrganization.id}`;
-      const response = await apiClient.get(url);
-      setApplicants(response.data);
-    } catch (error) {
-      console.error("Error fetching applicants", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeOrganization, jobId]);
-
-  useEffect(() => {
-    fetchApplicants();
-  }, [fetchApplicants]);
-
-  const handleStatusUpdate = async (appId: number, newStatus: string) => {
+  const moveTo = async (appId: number, newStatus: string) => {
+    const previous = applicants.find((a) => a.id === appId);
+    if (!previous || previous.status === newStatus) return;
+    patchLocal(appId, { status: newStatus, current_stage: newStatus });
     try {
       await apiClient.patch(`/api/applications/${appId}/status`, { status: newStatus, current_stage: newStatus });
-      toast.success("Candidate moved to " + newStatus);
-      if (selectedApplicant && selectedApplicant.id === appId) {
-        setSelectedApplicant({ ...selectedApplicant, status: newStatus });
-      }
+      toast.success(`Moved to ${newStatus}`);
     } catch (error) {
-      console.error(error);
-      toast.error(apiErrorMessage(error, "Failed to update status"));
-      fetchApplicants();
+      patchLocal(appId, { status: previous.status, current_stage: previous.current_stage });
+      toast.error(apiErrorMessage(error, 'Failed to update status'));
     }
   };
 
-  const onDragEnd = (result: DropResult) => {
-    const { destination, source, draggableId } = result;
-    if (!destination) return;
-    if (destination.droppableId === source.droppableId && destination.index === source.index) return;
-
-    const appId = parseInt(draggableId.split('-')[1]);
-    const newStatus = destination.droppableId;
-
-    // Optimistically update UI
-    setApplicants(prev => {
-      const updated = [...prev];
-      const index = updated.findIndex(a => a.id === appId);
-      if (index !== -1) {
-        updated[index] = { ...updated[index], status: newStatus };
-      }
-      return updated;
-    });
-
-    handleStatusUpdate(appId, newStatus);
+  const onDragEnd = ({ destination, source, draggableId }: DropResult) => {
+    if (!destination || destination.droppableId === source.droppableId) return;
+    moveTo(Number(draggableId.replace('app-', '')), destination.droppableId);
   };
 
-  const deleteApplicant = async (appId: number) => {
-    if (!window.confirm("Are you sure you want to delete this applicant? This action cannot be undone.")) return;
+  const deleteApplicant = async (app: Application) => {
+    if (!window.confirm(`Delete ${app.candidate?.user?.name || 'this applicant'}'s application? This can't be undone.`)) return;
     try {
-      await apiClient.delete(`/api/applications/${appId}`);
-      setApplicants(prev => prev.filter(a => a.id !== appId));
-      if (selectedApplicant?.id === appId) setSelectedApplicant(null);
-      toast.success("Applicant deleted successfully");
+      await apiClient.delete(`/api/applications/${app.id}`);
+      setApplicants((prev) => prev.filter((a) => a.id !== app.id));
+      if (selectedId === app.id) setSelectedId(null);
+      toast.success('Application deleted');
     } catch (err) {
-      toast.error(apiErrorMessage(err, "Failed to delete applicant"));
+      toast.error(apiErrorMessage(err, 'Failed to delete applicant'));
     }
   };
 
-  const scheduleInterview = async (appId: number, dateStr: string, meetLink: string) => {
-    try {
-      const isUpdate = selectedApplicant?.interview_date;
-      const payload = {
-        application_id: appId,
-        date: new Date(dateStr).toISOString(),
-        mode: "Google Meet",
-        meet_link: meetLink,
-        duration: 60
-      };
+  const metrics = useMemo(() => ({
+    total: applicants.length,
+    active: applicants.filter((a) => !['Hired', 'Rejected', 'Withdrawn'].includes(a.status)).length,
+    interviews: applicants.filter((a) => INTERVIEW_STAGES.includes(a.status)).length,
+    offers: applicants.filter((a) => a.status === 'Offer Extended').length,
+    hired: applicants.filter((a) => a.status === 'Hired').length,
+  }), [applicants]);
 
-      if (isUpdate) {
-        await apiClient.patch(`/api/applications/${appId}/interview`, payload);
-      } else {
-        await apiClient.post(`/api/applications/${appId}/interview`, payload);
-      }
-
-      toast.success("Interview scheduled successfully!");
-      fetchApplicants();
-
-      if (selectedApplicant && selectedApplicant.id === appId) {
-        setSelectedApplicant({ ...selectedApplicant, interview_date: payload.date });
-      }
-    } catch (error) {
-      console.error(error);
-      toast.error(apiErrorMessage(error, "Failed to schedule interview"));
-    }
-  };
-
-  // Metrics calculation
-  const metrics = useMemo(() => {
-    return {
-      total: applicants.length,
-      active: applicants.filter(a => !['Hired', 'Rejected'].includes(a.status)).length,
-      screening: applicants.filter(a => a.status === 'Screening').length,
-      interviews: applicants.filter(a => ['Technical Interview', 'HR Interview'].includes(a.status)).length,
-      offers: applicants.filter(a => a.status === 'Offer Extended').length,
-      hired: applicants.filter(a => a.status === 'Hired').length,
-    };
-  }, [applicants]);
-
-  const filteredApplicants = useMemo(() => {
-    return applicants.filter(a => {
-      const matchesSearch = !searchQuery ||
-        a.candidate?.user?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        a.job?.title?.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchesStatus = !filterStatus || a.status === filterStatus;
-      const matchesScore = (a.candidate_score || 0) >= filterMinScore;
-
-      return matchesSearch && matchesStatus && matchesScore;
-    });
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return applicants.filter((a) =>
+      (!q || [a.candidate?.user?.name, a.candidate?.user?.email, a.job?.title, a.candidate?.skills]
+        .some((field) => field?.toLowerCase().includes(q))) &&
+      (!filterStatus || a.status === filterStatus) &&
+      (a.candidate_score ?? 0) >= filterMinScore,
+    );
   }, [applicants, searchQuery, filterStatus, filterMinScore]);
 
   const exportToCSV = () => {
-    if (filteredApplicants.length === 0) {
-      toast.error("No candidates to export");
-      return;
-    }
-    const headers = ["Candidate Name", "Email", "Job Title", "Status", "Match Score", "Applied At"];
-    const rows = filteredApplicants.map(app => [
-      `"${app.candidate?.user?.name || 'N/A'}"`,
-      `"${app.candidate?.user?.email || 'N/A'}"`,
-      `"${app.job?.title || 'N/A'}"`,
-      `"${app.status || 'N/A'}"`,
-      `${app.candidate_score || 0}`,
-      `"${new Date(app.applied_at).toLocaleDateString()}"`
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `candidates_export_${new Date().getTime()}.csv`);
-    document.body.appendChild(link);
+    if (filtered.length === 0) return void toast.error('No candidates to export');
+    const header = ['Candidate', 'Email', 'Phone', 'Job', 'Stage', 'Match score', 'Applied'];
+    const rows = filtered.map((a) => [
+      a.candidate?.user?.name, a.candidate?.user?.email, a.candidate?.phone, a.job?.title, a.status,
+      a.candidate_score ?? 0, new Date(a.applied_at).toLocaleDateString(),
+    ].map(csvCell).join(','));
+    const blob = new Blob([[header.map(csvCell).join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = Object.assign(document.createElement('a'), { href: url, download: `applicants-${new Date().toISOString().slice(0, 10)}.csv` });
     link.click();
-    document.body.removeChild(link);
-    toast.success("Export successful!");
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${filtered.length} candidates`);
   };
 
-  const getMatchScoreBadge = (score: number) => {
-    if (score >= 90) return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">🟢 {score}% Match</span>;
-    if (score >= 70) return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">🟡 {score}% Match</span>;
-    return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">🔴 {score}% Match</span>;
-  };
-
-  const jobTitle = applicants.length > 0 && jobId ? applicants[0].job?.title : "All Jobs";
-
-  const getInitials = (name?: string | null) => {
-    if (!name) return '??';
-    return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
-  };
+  const jobTitle = jobId ? applicants[0]?.job?.title : undefined;
+  const activeFilters = (filterStatus ? 1 : 0) + (filterMinScore > 0 ? 1 : 0);
 
   return (
-    <div className="min-h-screen bg-[var(--bg-base)] flex flex-col font-sans transition-colors duration-200">
-      {/* Header Section */}
-      <div className="bg-[var(--bg-surface)] border-b border-[var(--border-color)] px-8 py-6 shadow-sm relative z-10">
-        <div className="max-w-[1600px] mx-auto">
-          {jobId && (
-            <Link to="/dashboard/jobs" className="text-sm text-[var(--accent-primary)] hover:text-[var(--accent-hover)] font-medium mb-4 inline-flex items-center transition-colors">
-              &larr; Back to Jobs
-            </Link>
-          )}
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
+      <PageHeader
+        title={jobTitle ? `Applicants · ${jobTitle}` : 'Applicants'}
+        subtitle={`${metrics.total} total · ${metrics.active} in progress`}
+        back={jobId ? { to: '/dashboard/jobs', label: 'Back to jobs' } : undefined}
+        actions={
+          <>
+            <button onClick={exportToCSV} className={buttonStyles.secondary}><Download className="w-4 h-4" /> Export CSV</button>
+          </>
+        }
+      />
 
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="animate-fade-in">
-              <h1 className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">Application Management</h1>
-              <div className="flex items-center mt-2 text-[var(--text-secondary)] text-sm font-medium">
-                <Briefcase className="w-4 h-4 mr-2" />
-                <span className="text-[var(--text-primary)] mr-4">{jobTitle}</span>
-                <span className="flex items-center"><Users className="w-4 h-4 mr-1"/> {metrics.total} Applicants</span>
-                <span className="mx-2 text-[var(--border-color)]">•</span>
-                <span className="flex items-center text-blue-500"><UserCheck className="w-4 h-4 mr-1"/> {metrics.active} Active</span>
-                <span className="mx-2 text-[var(--border-color)]">•</span>
-                <span className="flex items-center text-yellow-500"><Calendar className="w-4 h-4 mr-1"/> {metrics.interviews} Interviews</span>
-                <span className="mx-2 text-[var(--border-color)]">•</span>
-                <span className="flex items-center text-emerald-500"><Award className="w-4 h-4 mr-1"/> {metrics.offers} Offers</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 animate-fade-in" style={{ animationDelay: '0.1s' }}>
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                  type="text"
-                  placeholder="Search candidates..."
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  className="pl-9 pr-4 py-2.5 glass-input w-64 text-sm font-medium shadow-sm"
-                />
-              </div>
-              <div className="relative">
-                <button
-                  onClick={() => setShowFilterMenu(!showFilterMenu)}
-                  className={`p-2.5 border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] rounded-lg hover:bg-[var(--bg-secondary)] shadow-sm transition-all ${showFilterMenu ? 'ring-2 ring-[var(--accent-primary)] border-transparent' : ''}`}
-                >
-                  <Filter className="w-4 h-4" />
-                </button>
-                {showFilterMenu && (
-                  <div className="absolute right-0 mt-3 w-64 glass-panel z-50 p-5 animate-slide-up origin-top-right">
-                    <h4 className="text-sm font-semibold mb-4 text-[var(--text-primary)]">Filter Candidates</h4>
-                    <div className="mb-4">
-                      <label className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Status</label>
-                      <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="w-full text-sm rounded-lg glass-input p-2.5 outline-none cursor-pointer">
-                        <option value="">All Statuses</option>
-                        {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
-                    </div>
-                    <div className="mb-4">
-                      <label className="text-xs font-medium text-[var(--text-secondary)] mb-1.5 block">Min Match Score: <span className="text-[var(--accent-primary)] font-bold">{filterMinScore}%</span></label>
-                      <input type="range" min="0" max="100" step="10" value={filterMinScore} onChange={e => setFilterMinScore(parseInt(e.target.value))} className="w-full accent-[var(--accent-primary)]" />
-                    </div>
-                    <div className="flex justify-between mt-6 items-center border-t border-[var(--border-color)] pt-4">
-                      <button onClick={() => { setFilterStatus(''); setFilterMinScore(0); setShowFilterMenu(false); }} className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors font-medium">Clear All</button>
-                      <button onClick={() => setShowFilterMenu(false)} className="text-xs bg-[var(--accent-primary)] text-white px-4 py-2 rounded-lg font-semibold hover:bg-[var(--accent-hover)] transition-all shadow-sm shadow-[var(--accent-glow)]">Apply</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <button
-                onClick={exportToCSV}
-                className="inline-flex items-center px-4 py-2.5 bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-lg text-sm font-semibold shadow-sm hover:bg-[var(--bg-secondary)] transition-all"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Export CSV
-              </button>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+        <StatCard label="Applicants" value={metrics.total} icon={Users} tone="blue" loading={loading} />
+        <StatCard label="In progress" value={metrics.active} icon={UserCheck} tone="violet" loading={loading} />
+        <StatCard label="Interviews" value={metrics.interviews} icon={Calendar} tone="amber" loading={loading} />
+        <StatCard label="Offers" value={metrics.offers} icon={Award} tone="teal" loading={loading} />
+        <StatCard label="Hired" value={metrics.hired} icon={CheckCircle2} tone="emerald" loading={loading} />
       </div>
 
-      {/* Metrics Overview Cards */}
-      <div className="px-8 pt-8 animate-slide-up" style={{ animationDelay: '0.2s' }}>
-        <div className="max-w-[1600px] mx-auto grid grid-cols-2 md:grid-cols-5 gap-5">
-          {[
-            { label: 'Total Applications', value: metrics.total, color: 'blue', icon: <Users size={20}/>, bgClass: 'bg-blue-500/10 text-blue-500' },
-            { label: 'Screening', value: metrics.screening, color: 'purple', icon: <FileText size={20}/>, bgClass: 'bg-purple-500/10 text-purple-500' },
-            { label: 'Interviews', value: metrics.interviews, color: 'yellow', icon: <Calendar size={20}/>, bgClass: 'bg-yellow-500/10 text-yellow-500' },
-            { label: 'Offers', value: metrics.offers, color: 'emerald', icon: <Award size={20}/>, bgClass: 'bg-emerald-500/10 text-emerald-500' },
-            { label: 'Hired', value: metrics.hired, color: 'teal', icon: <CheckCircle size={20}/>, bgClass: 'bg-teal-500/10 text-teal-500' },
-          ].map((metric, i) => (
-            <div key={i} className="glass-card p-5 flex flex-col justify-between hover:shadow-lg transition-all duration-300 transform hover:-translate-y-1">
-              <div className="flex items-center gap-3">
-                <div className={`p-2.5 rounded-xl ${metric.bgClass}`}>
-                  {metric.icon}
-                </div>
-                <span className="text-sm font-semibold text-[var(--text-secondary)] tracking-wide uppercase">{metric.label}</span>
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <label className="relative flex-1 min-w-56">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-(--text-muted)" />
+          <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by name, email, job or skill" aria-label="Search applicants" className={`${fieldStyles.input} pl-9`} />
+        </label>
+        <div className="relative">
+          <button onClick={() => setShowFilters((s) => !s)} className={`${buttonStyles.secondary} ${activeFilters ? 'ring-2 ring-(--accent-primary)/40' : ''}`} aria-expanded={showFilters}>
+            <SlidersHorizontal className="w-4 h-4" /> Filters {activeFilters > 0 && <Badge tone="blue" className="px-1.5! py-0!">{activeFilters}</Badge>}
+          </button>
+          {showFilters && (
+            <div className="absolute right-0 mt-2 w-72 z-30 p-5 rounded-2xl bg-(--bg-card) border border-(--border-color) shadow-(--shadow-md) animate-fade-in">
+              <label className="block mb-4">
+                <span className={fieldStyles.label}>Stage</span>
+                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={fieldStyles.input}>
+                  <option value="">All stages</option>
+                  {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+              <label className="block">
+                <span className={fieldStyles.label}>Minimum match score: <strong className="text-(--accent-primary)">{filterMinScore}%</strong></span>
+                <input type="range" min={0} max={100} step={10} value={filterMinScore} onChange={(e) => setFilterMinScore(Number(e.target.value))} className="w-full accent-(--accent-primary)" />
+              </label>
+              <div className="flex justify-between mt-5 pt-4 border-t border-(--border-color)">
+                <button onClick={() => { setFilterStatus(''); setFilterMinScore(0); }} className={buttonStyles.ghost}>Clear</button>
+                <button onClick={() => setShowFilters(false)} className={`${buttonStyles.primary} py-2!`}>Done</button>
               </div>
-              <span className={`text-3xl font-extrabold mt-4 ${metric.bgClass.split(' ')[1]}`}>{metric.value}</span>
             </div>
+          )}
+        </div>
+        <div className="inline-flex p-1 rounded-xl bg-(--bg-secondary) border border-(--border-color)" role="tablist" aria-label="View">
+          {([['board', LayoutGrid, 'Board'], ['list', List, 'List']] as const).map(([value, Icon, label]) => (
+            <button
+              key={value}
+              role="tab"
+              aria-selected={view === value}
+              onClick={() => setView(value)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition ${view === value ? 'bg-(--bg-card) text-(--text-primary) shadow-(--shadow-sm)' : 'text-(--text-secondary) hover:text-(--text-primary)'}`}
+            >
+              <Icon className="w-4 h-4" /> {label}
+            </button>
           ))}
         </div>
       </div>
 
-      {/* Pipeline Board */}
-      <div className="flex-1 overflow-x-auto px-8 py-8 pb-12 custom-scrollbar animate-slide-up" style={{ animationDelay: '0.3s' }}>
-        {loading ? (
-          <div className="flex items-center justify-center h-full">
-             <div className="animate-spin rounded-full h-12 w-12 border-b-4 border-[var(--accent-primary)] border-t-transparent shadow-lg"></div>
-          </div>
-        ) : (
-          <DragDropContext onDragEnd={onDragEnd}>
-            <div className="flex gap-6 h-full items-start">
-              {STATUSES.map(status => {
-                const config = STATUS_CONFIG[status];
-                const columnApplicants = filteredApplicants.filter(a => a.status === status);
-
-                return (
-                  <div
-                    key={status}
-                    className="flex flex-col glass-card overflow-hidden w-80 shrink-0 max-h-[calc(100vh-280px)] border-[var(--border-color)] bg-gradient-to-b from-[var(--bg-card)] to-transparent"
-                  >
-                    {/* Header */}
-                    <div className={`border-t-4 ${config.border} bg-[var(--bg-surface)] border-b border-[var(--border-color)] p-4 flex justify-between items-center sticky top-0 z-10 shadow-sm`}>
-                      <h3 className={`font-bold text-sm tracking-wide ${config.color}`}>{status}</h3>
-                      <span className="bg-[var(--bg-secondary)] text-[var(--text-secondary)] text-xs font-bold px-2.5 py-1 rounded-full border border-[var(--border-glass)]">
-                        {columnApplicants.length}
-                      </span>
-                    </div>
-
-                    {/* Droppable Area */}
-                    <Droppable droppableId={status}>
-                      {(provided, snapshot) => (
-                        <div
-                          ref={provided.innerRef}
-                          {...provided.droppableProps}
-                          className={`flex-1 p-3 overflow-y-auto custom-scrollbar min-h-[150px] transition-colors duration-300 ${snapshot.isDraggingOver ? 'bg-[var(--accent-primary)]/5 backdrop-blur-md' : ''}`}
-                        >
-                          {columnApplicants.length === 0 && !snapshot.isDraggingOver && (
-                            <div className="h-32 flex flex-col items-center justify-center text-[var(--text-muted)] border-2 border-dashed border-[var(--border-color)] rounded-xl mx-2 my-2 bg-[var(--bg-surface)]/30 backdrop-blur-sm">
-                              <Inbox className="w-8 h-8 mb-2 opacity-50" />
-                              <span className="text-sm font-semibold tracking-wide">No candidates</span>
-                            </div>
-                          )}
-
-                          {columnApplicants.map((app, index) => (
-                            <Draggable key={`app-${app.id}`} draggableId={`app-${app.id}`} index={index}>
-                              {(provided, snapshot) => (
-                                <div
-                                  ref={provided.innerRef}
-                                  {...provided.draggableProps}
-                                  {...provided.dragHandleProps}
-                                  onClick={() => setSelectedApplicant(app)}
-                                  className={`group relative glass-card p-4 mb-3 cursor-grab hover:border-[var(--accent-primary)] shadow-sm hover:shadow-md transition-all duration-300 ${snapshot.isDragging ? 'shadow-xl rotate-2 z-50 ring-2 ring-[var(--accent-primary)] ring-offset-2 ring-offset-[var(--bg-base)]' : ''}`}
-                                  style={{
-                                    ...provided.draggableProps.style,
-                                  }}
-                                >
-                                  {/* Quick Actions Hover */}
-                                  <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex bg-[var(--bg-surface)] shadow-md rounded-lg border border-[var(--border-color)] overflow-hidden z-10">
-                                    <button
-                                      className="p-2 text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-glow)] border-r border-[var(--border-color)] transition-colors"
-                                      title="View Profile"
-                                      onClick={(e) => { e.stopPropagation(); setSelectedApplicant(app); }}
-                                    >
-                                      <FileText className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      className="p-2 text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 transition-colors"
-                                      title="Delete Applicant"
-                                      onClick={(e) => { e.stopPropagation(); deleteApplicant(app.id); }}
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </div>
-
-                                  <div className="flex items-start gap-3 mb-4">
-                                    <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-inner border border-white/20">
-                                      {getInitials(app.candidate?.user?.name)}
-                                    </div>
-                                    <div className="min-w-0 flex-1 pt-1">
-                                      <h4 className="font-bold text-[var(--text-primary)] text-sm truncate pr-6 leading-tight">
-                                        {app.candidate?.user?.name || `Candidate #${app.candidate?.id || 'Unknown'}`}
-                                      </h4>
-                                      <p className="text-xs text-[var(--text-secondary)] truncate mt-1 font-medium">
-                                        {app.candidate?.user?.email || app.job?.title}
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  <div className="mb-4">
-                                    {getMatchScoreBadge(app.candidate_score || 0)}
-                                  </div>
-
-                                  {app.candidate?.skills && (
-                                    <div className="flex flex-wrap gap-1.5 mb-4">
-                                      {splitSkills(app.candidate.skills).slice(0, 3).map((skill) => (
-                                        <span key={skill} className="px-2 py-1 bg-[var(--bg-secondary)] text-[var(--text-secondary)] rounded-md text-[10px] font-semibold tracking-wide truncate max-w-[80px] border border-[var(--border-glass)]">
-                                          {skill}
-                                        </span>
-                                      ))}
-                                      {splitSkills(app.candidate.skills).length > 3 && (
-                                        <span className="px-2 py-1 text-[var(--text-muted)] text-[10px] font-bold">+{splitSkills(app.candidate.skills).length - 3}</span>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  <div className="flex items-center justify-between mt-auto pt-3 border-t border-[var(--border-color)] text-xs text-[var(--text-muted)] font-medium">
-                                    <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-[var(--text-secondary)]"/> {new Date(app.applied_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}</span>
-                                    <span className="flex items-center gap-1 hover:text-blue-600 cursor-pointer transition-colors">Details <ChevronRight className="w-3 h-3"/></span>
-                                  </div>
-                                </div>
-                              )}
-                            </Draggable>
-                          ))}
-                          {provided.placeholder}
-                        </div>
-                      )}
-                    </Droppable>
-                  </div>
-                );
-              })}
-            </div>
-          </DragDropContext>
-        )}
-      </div>
-
-      {/* Candidate Details Drawer Overlay */}
-      {selectedApplicant && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          {/* Backdrop */}
-          <div
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
-            onClick={() => setSelectedApplicant(null)}
-          ></div>
-
-          {/* Drawer Panel */}
-          <div className="relative w-full max-w-md bg-white dark:bg-[#0b0f19] h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 animate-slide-in-right">
-
-            {/* Drawer Header */}
-            <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-start bg-slate-50/50 dark:bg-[#111827]/50">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xl shadow-md border-2 border-white dark:border-slate-800">
-                  {getInitials(selectedApplicant.candidate?.user?.name)}
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                    {selectedApplicant.candidate?.user?.name || 'Applicant'}
-                  </h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">{selectedApplicant.candidate?.user?.email}</p>
-                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{selectedApplicant.job?.title}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedApplicant(null)}
-                className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Drawer Content - Scrollable */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
-
-              {/* Score & Status Section */}
-              <div className="flex gap-4">
-                <div className="flex-1 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Match Score</p>
-                  <div className="text-3xl font-extrabold tracking-tight" style={{ color: (selectedApplicant.candidate_score ?? 0) >= 80 ? '#10B981' : (selectedApplicant.candidate_score ?? 0) >= 60 ? '#F59E0B' : '#EF4444' }}>
-                    {selectedApplicant.candidate_score || 0}%
-                  </div>
-                </div>
-                <div className="flex-1 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Current Stage</p>
-                  <select
-                    value={selectedApplicant.status}
-                    onChange={(e) => {
-                      const newStatus = e.target.value;
-                      setApplicants(prev => {
-                        const updated = [...prev];
-                        const index = updated.findIndex(a => a.id === selectedApplicant.id);
-                        if (index !== -1) updated[index] = { ...updated[index], status: newStatus };
-                        return updated;
-                      });
-                      handleStatusUpdate(selectedApplicant.id, newStatus);
-                    }}
-                    className={`w-full font-semibold text-sm outline-none bg-transparent ${STATUS_CONFIG[selectedApplicant.status]?.color || 'text-slate-900 dark:text-white'}`}
-                  >
-                    {STATUSES.map(status => <option key={status} value={status} className="text-slate-900 dark:text-white bg-white dark:bg-slate-800">{status}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              {/* Interview Scheduling */}
-              {(selectedApplicant.status === 'Technical Interview' || selectedApplicant.status === 'HR Interview') && (
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3 uppercase tracking-wider">Interview Details</h3>
-                  <div className="bg-blue-50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/30 rounded-xl p-4">
-                    {selectedApplicant.interview_date ? (
-                      <div>
-                        <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium text-sm mb-3">
-                          <Calendar className="w-4 h-4" />
-                          Scheduled for {new Date(selectedApplicant.interview_date).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                        </div>
-                        <button
-                          onClick={() => {
-                            const meetLink = prompt("Update Google Meet Link:");
-                            if(!meetLink) return;
-                            const dateStr = prompt("Update Date/Time (YYYY-MM-DDTHH:MM):", new Date(selectedApplicant.interview_date ?? Date.now()).toISOString().slice(0, 16));
-                            if (dateStr) scheduleInterview(selectedApplicant.id, dateStr, meetLink);
-                          }}
-                          className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium py-2 rounded-lg text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm"
-                        >
-                          Reschedule Interview
-                        </button>
-                      </div>
-                    ) : (
-                      <div>
-                        <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">No interview scheduled yet.</p>
-                        <button
-                          onClick={() => {
-                            const meetLink = prompt("Google Meet Link:");
-                            if(!meetLink) return;
-                            const dateStr = prompt("Date/Time (YYYY-MM-DDTHH:MM):");
-                            if (dateStr) scheduleInterview(selectedApplicant.id, dateStr, meetLink);
-                          }}
-                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg text-sm transition-colors shadow-sm"
-                        >
-                          Schedule Interview
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Generate Offer Letter */}
-              {selectedApplicant.status === 'Offer Extended' && (
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3 uppercase tracking-wider">Offer Letter</h3>
-                  <div className="bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-100 dark:border-emerald-900/30 rounded-xl p-4">
-                    {selectedApplicant.offer_letter_url ? (
-                      <div>
-                        <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium text-sm mb-3">
-                          <CheckCircle className="w-4 h-4" />
-                          Offer letter generated and sent to candidate.
-                        </div>
-                        <a
-                          href={selectedApplicant.offer_letter_url ?? undefined}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex justify-center w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium py-2 rounded-lg text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm"
-                        >
-                          View PDF Offer Letter
-                        </a>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={generateOfferLetter}
-                        disabled={isGeneratingOffer}
-                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 rounded-lg text-sm transition-colors shadow-sm disabled:opacity-50"
-                      >
-                        {isGeneratingOffer ? "Generating PDF..." : "Generate Offer Letter"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Scorecards */}
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3 uppercase tracking-wider">Interview Scorecards</h3>
-                <div className="space-y-4">
-                  {/* List Scorecards */}
-                  {scorecards.length > 0 && (
-                    <div className="space-y-3">
-                      {scorecards.map((sc, i) => (
-                        <div key={i} className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-                          <div className="flex justify-between items-center mb-2">
-                            <span className="font-semibold text-sm text-slate-900 dark:text-white">{sc.interviewer_name}</span>
-                            <span className="text-xs text-slate-500 dark:text-slate-400">{new Date(sc.created_at).toLocaleDateString()}</span>
-                          </div>
-                          <div className="flex gap-4 text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
-                            <span>Comm: <span className="text-slate-900 dark:text-white">{sc.communication_score}/10</span></span>
-                            <span>Tech: <span className="text-slate-900 dark:text-white">{sc.technical_score}/10</span></span>
-                            <span>Culture: <span className="text-slate-900 dark:text-white">{sc.culture_score}/10</span></span>
-                          </div>
-                          {sc.comments && <p className="text-sm text-slate-700 dark:text-slate-300 italic">"{sc.comments}"</p>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Add Scorecard Form */}
-                  <div className="bg-slate-50 dark:bg-[#161b22] border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Add Feedback</h4>
-                    <input
-                      type="text" placeholder="Interviewer Name"
-                      value={newScorecard.interviewer_name} onChange={e => setNewScorecard({...newScorecard, interviewer_name: e.target.value})}
-                      className="w-full mb-3 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm"
-                    />
-                    <div className="grid grid-cols-3 gap-2 mb-3">
-                      <div>
-                        <label className="text-[10px] uppercase text-slate-500 font-bold">Communication</label>
-                        <select value={newScorecard.communication_score} onChange={e => setNewScorecard({...newScorecard, communication_score: parseInt(e.target.value)})} className="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm p-1.5">
-                          {[...Array(10)].map((_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-[10px] uppercase text-slate-500 font-bold">Technical</label>
-                        <select value={newScorecard.technical_score} onChange={e => setNewScorecard({...newScorecard, technical_score: parseInt(e.target.value)})} className="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm p-1.5">
-                          {[...Array(10)].map((_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="text-[10px] uppercase text-slate-500 font-bold">Culture Fit</label>
-                        <select value={newScorecard.culture_score} onChange={e => setNewScorecard({...newScorecard, culture_score: parseInt(e.target.value)})} className="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm p-1.5">
-                          {[...Array(10)].map((_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}
-                        </select>
-                      </div>
-                    </div>
-                    <textarea
-                      placeholder="Notes / Comments"
-                      value={newScorecard.comments} onChange={e => setNewScorecard({...newScorecard, comments: e.target.value})}
-                      className="w-full mb-3 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm min-h-[60px]"
-                    ></textarea>
-                    <button onClick={submitScorecard} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg text-sm transition-colors">
-                      Save Scorecard
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Candidate Info */}
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3 uppercase tracking-wider">Candidate Profile</h3>
-                <div className="space-y-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-
-                  {selectedApplicant.candidate?.phone && (
-                    <div>
-                      <span className="text-xs text-slate-500 uppercase font-semibold">Phone</span>
-                      <p className="text-sm text-slate-900 dark:text-white mt-1 font-medium">
-                        <a href={`tel:${selectedApplicant.candidate.phone}`}>{selectedApplicant.candidate.phone}</a>
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedApplicant.candidate?.education && (
-                    <div>
-                      <span className="text-xs text-slate-500 uppercase font-semibold">Education</span>
-                      <p className="text-sm text-slate-900 dark:text-white mt-1 font-medium">{selectedApplicant.candidate.education}</p>
-                    </div>
-                  )}
-
-                  {selectedApplicant.candidate?.experience && (
-                    <div>
-                      <span className="text-xs text-slate-500 uppercase font-semibold">Experience</span>
-                      <p className="text-sm text-slate-700 dark:text-slate-300 mt-1 whitespace-pre-line line-clamp-6">{selectedApplicant.candidate.experience}</p>
-                    </div>
-                  )}
-
-                  {selectedApplicant.candidate?.skills && (
-                    <div>
-                      <span className="text-xs text-slate-500 uppercase font-semibold">Skills</span>
-                      <div className="flex flex-wrap gap-2 mt-2">
-                        {splitSkills(selectedApplicant.candidate.skills).map((skill) => (
-                          <span key={skill} className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-xs font-medium border border-slate-200 dark:border-slate-700">{skill}</span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {(selectedApplicant.resume_snapshot_url || selectedApplicant.candidate?.resume_url) && (
-                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                      <a
-                        href={(selectedApplicant.resume_snapshot_url || selectedApplicant.candidate?.resume_url) ?? undefined}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-center w-full bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400 font-medium py-2.5 rounded-lg text-sm transition-colors border border-slate-200 dark:border-slate-700"
-                      >
-                        <FileText className="w-4 h-4 mr-2" />
-                        View Original Resume
-                      </a>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-            </div>
-          </div>
+      {loading ? (
+        <div className="flex justify-center py-20"><Spinner size={32} /></div>
+      ) : applicants.length === 0 ? (
+        <div className="rounded-2xl bg-(--bg-card) border border-(--border-color)">
+          <EmptyState icon={Inbox} title="No applicants yet" description="When candidates apply, they'll show up here so you can move them through your pipeline." />
         </div>
+      ) : view === 'board' ? (
+        <DragDropContext onDragEnd={onDragEnd}>
+          <div className="flex gap-4 overflow-x-auto custom-scrollbar pb-4 -mx-4 px-4 sm:mx-0 sm:px-0">
+            {STATUSES.map((status) => {
+              const column = filtered.filter((a) => a.status === status);
+              return (
+                <div key={status} className="w-72 shrink-0 flex flex-col rounded-2xl bg-(--bg-secondary)/60 border border-(--border-color) max-h-[calc(100dvh-22rem)] min-h-64">
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-(--border-color)">
+                    <span className="flex items-center gap-2 text-sm font-semibold text-(--text-primary)">
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ background: stageColor(status) }} />
+                      {status}
+                    </span>
+                    <span className="text-xs font-bold text-(--text-muted) bg-(--bg-card) px-2 py-0.5 rounded-full">{column.length}</span>
+                  </div>
+                  <Droppable droppableId={status}>
+                    {(provided, snapshot) => (
+                      <div
+                        ref={provided.innerRef}
+                        {...provided.droppableProps}
+                        className={`flex-1 p-2.5 space-y-2.5 overflow-y-auto custom-scrollbar transition-colors rounded-b-2xl ${snapshot.isDraggingOver ? 'bg-(--accent-primary)/8' : ''}`}
+                      >
+                        {column.length === 0 && !snapshot.isDraggingOver && (
+                          <p className="text-center text-xs text-(--text-muted) py-8 border-2 border-dashed border-(--border-color) rounded-xl">Drop candidates here</p>
+                        )}
+                        {column.map((app, index) => (
+                          <Draggable key={app.id} draggableId={`app-${app.id}`} index={index}>
+                            {(dragProvided, dragSnapshot) => (
+                              <div
+                                ref={dragProvided.innerRef}
+                                {...dragProvided.draggableProps}
+                                {...dragProvided.dragHandleProps}
+                                onClick={() => setSelectedId(app.id)}
+                                className={`group rounded-xl bg-(--bg-card) border border-(--border-color) p-3.5 cursor-pointer hover:border-(--accent-primary)/50 hover:shadow-(--shadow-md) transition ${dragSnapshot.isDragging ? 'shadow-(--shadow-md) ring-2 ring-(--accent-primary) rotate-1' : ''}`}
+                              >
+                                <div className="flex items-start gap-3">
+                                  <Avatar name={app.candidate?.user?.name} src={app.candidate?.profile_picture_url} size={36} />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-semibold text-sm text-(--text-primary) truncate">{app.candidate?.user?.name || `Candidate #${app.candidate_id}`}</p>
+                                    <p className="text-xs text-(--text-secondary) truncate">{jobId ? app.candidate?.user?.email : app.job?.title}</p>
+                                  </div>
+                                  <Badge tone={scoreTone(app.candidate_score ?? 0)} className="px-2! py-0.5!">{app.candidate_score ?? 0}%</Badge>
+                                </div>
+                                {splitSkills(app.candidate?.skills).length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-3">
+                                    {splitSkills(app.candidate?.skills).slice(0, 3).map((skill) => (
+                                      <span key={skill} className="px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-(--bg-secondary) text-(--text-secondary) truncate max-w-24">{skill}</span>
+                                    ))}
+                                    {splitSkills(app.candidate?.skills).length > 3 && (
+                                      <span className="px-1 text-[11px] font-semibold text-(--text-muted)">+{splitSkills(app.candidate?.skills).length - 3}</span>
+                                    )}
+                                  </div>
+                                )}
+                                <div className="flex items-center justify-between mt-3 text-[11px] text-(--text-muted)">
+                                  <span>Applied {new Date(app.applied_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                                  {app.interview_date && INTERVIEW_STAGES.includes(app.status) && (
+                                    <span className="inline-flex items-center gap-1 text-amber-500 font-medium">
+                                      <Calendar className="w-3 h-3" />
+                                      {new Date(app.interview_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </Draggable>
+                        ))}
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+                </div>
+              );
+            })}
+          </div>
+        </DragDropContext>
+      ) : (
+        <div className="rounded-2xl bg-(--bg-card) border border-(--border-color) overflow-x-auto">
+          <table className="w-full text-left text-sm min-w-180">
+            <thead>
+              <tr className="border-b border-(--border-color) text-(--text-muted) uppercase text-xs tracking-wide">
+                <th className="px-5 py-3 font-semibold">Candidate</th>
+                {!jobId && <th className="px-5 py-3 font-semibold">Job</th>}
+                <th className="px-5 py-3 font-semibold">Match</th>
+                <th className="px-5 py-3 font-semibold">Stage</th>
+                <th className="px-5 py-3 font-semibold">Applied</th>
+                <th className="px-5 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-(--border-color)">
+              {filtered.map((app) => (
+                <tr key={app.id} onClick={() => setSelectedId(app.id)} className="cursor-pointer hover:bg-(--bg-secondary)/50 transition-colors">
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={app.candidate?.user?.name} src={app.candidate?.profile_picture_url} size={34} />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-(--text-primary) truncate">{app.candidate?.user?.name || `Candidate #${app.candidate_id}`}</p>
+                        <p className="text-xs text-(--text-secondary) truncate">{app.candidate?.user?.email}</p>
+                      </div>
+                    </div>
+                  </td>
+                  {!jobId && <td className="px-5 py-3.5 text-(--text-secondary)">{app.job?.title}</td>}
+                  <td className="px-5 py-3.5"><Badge tone={scoreTone(app.candidate_score ?? 0)}>{app.candidate_score ?? 0}%</Badge></td>
+                  <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
+                    <select value={app.status} onChange={(e) => moveTo(app.id, e.target.value)} aria-label="Stage" className="glass-input px-2.5 py-1.5 text-xs font-semibold cursor-pointer">
+                      {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </td>
+                  <td className="px-5 py-3.5 text-(--text-secondary)">{new Date(app.applied_at).toLocaleDateString()}</td>
+                  <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                    <button onClick={() => deleteApplicant(app)} className="p-2 rounded-lg text-(--text-muted) hover:text-rose-500 hover:bg-rose-500/10" aria-label="Delete application">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr><td colSpan={6} className="px-5 py-12 text-center text-(--text-secondary)">No applicants match these filters.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {selected && (
+        <ApplicantDrawer
+          app={selected}
+          onClose={() => setSelectedId(null)}
+          onMove={(status) => moveTo(selected.id, status)}
+          onDelete={() => deleteApplicant(selected)}
+          onChanged={(changes) => patchLocal(selected.id, changes)}
+        />
       )}
     </div>
   );
 };
+
+function DrawerSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-(--text-muted) mb-3">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function ScorePicker({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between text-sm mb-1.5">
+        <span className="text-(--text-secondary)">{label}</span>
+        <span className="font-semibold text-(--text-primary)">{value}/10</span>
+      </div>
+      <input type="range" min={1} max={10} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-(--accent-primary)" aria-label={label} />
+    </div>
+  );
+}
+
+function ApplicantDrawer({ app, onClose, onMove, onDelete, onChanged }: {
+  app: Application;
+  onClose: () => void;
+  onMove: (status: string) => void;
+  onDelete: () => void;
+  onChanged: (changes: Partial<Application>) => void;
+}) {
+  const [scorecards, setScorecards] = useState<Scorecard[]>([]);
+  const [newScorecard, setNewScorecard] = useState(EMPTY_SCORECARD);
+  const [savingScorecard, setSavingScorecard] = useState(false);
+  const [interviewDate, setInterviewDate] = useState(toLocalInput(app.interview_date));
+  const [meetLink, setMeetLink] = useState(app.interview?.meet_link ?? '');
+  const [savingInterview, setSavingInterview] = useState(false);
+  const [generatingOffer, setGeneratingOffer] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.get<Scorecard[]>(`/api/applications/${app.id}/scorecards`)
+      .then((res) => { if (!cancelled) setScorecards(res.data); })
+      .catch((err) => console.error('Error fetching scorecards', err));
+    return () => { cancelled = true; };
+  }, [app.id]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const saveInterview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingInterview(true);
+    const payload = { application_id: app.id, date: new Date(interviewDate).toISOString(), mode: 'Video call', meet_link: meetLink.trim() || null, duration: 60 };
+    try {
+      const res = app.interview_date
+        ? await apiClient.patch(`/api/applications/${app.id}/interview`, payload)
+        : await apiClient.post(`/api/applications/${app.id}/interview`, payload);
+      onChanged({ interview_date: payload.date, interview: res.data });
+      toast.success(app.interview_date ? 'Interview updated' : 'Interview scheduled — the candidate has been emailed');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to schedule interview'));
+    } finally {
+      setSavingInterview(false);
+    }
+  };
+
+  const submitScorecard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newScorecard.interviewer_name.trim()) return void toast.error('Interviewer name is required');
+    setSavingScorecard(true);
+    try {
+      const res = await apiClient.post<Scorecard>(`/api/applications/${app.id}/scorecards`, newScorecard);
+      setScorecards((prev) => [...prev, res.data]);
+      setNewScorecard(EMPTY_SCORECARD);
+      toast.success('Scorecard saved');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to save scorecard'));
+    } finally {
+      setSavingScorecard(false);
+    }
+  };
+
+  const generateOffer = async () => {
+    setGeneratingOffer(true);
+    try {
+      const res = await apiClient.post<Application>(`/api/applications/${app.id}/generate-offer`);
+      onChanged({ offer_letter_url: res.data.offer_letter_url });
+      toast.success('Offer letter generated and emailed');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Failed to generate offer letter'));
+    } finally {
+      setGeneratingOffer(false);
+    }
+  };
+
+  const c = app.candidate;
+  const score = app.candidate_score ?? 0;
+  const resume = safeUrl(app.resume_snapshot_url || c?.resume_url);
+  const avg = (key: 'communication_score' | 'technical_score' | 'culture_score') =>
+    scorecards.length ? (scorecards.reduce((sum, s) => sum + s[key], 0) / scorecards.length).toFixed(1) : null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Applicant details">
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-lg h-full flex flex-col bg-(--bg-surface) border-l border-(--border-color) shadow-2xl animate-slide-in-right">
+        <div className="p-5 sm:p-6 border-b border-(--border-color)">
+          <div className="flex items-start gap-4">
+            <Avatar name={c?.user?.name} src={c?.profile_picture_url} size={56} />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-xl font-bold text-(--text-primary) truncate">{c?.user?.name || 'Applicant'}</h2>
+              <p className="text-sm text-(--text-secondary) truncate">{app.job?.title}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <StageBadge stage={app.status} />
+                <Badge tone={scoreTone(score)}><Star className="w-3 h-3" /> {score}% match</Badge>
+              </div>
+            </div>
+            <button onClick={onClose} className="p-2 rounded-lg text-(--text-muted) hover:text-(--text-primary) hover:bg-(--bg-secondary)" aria-label="Close">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <select value={app.status} onChange={(e) => onMove(e.target.value)} aria-label="Move to stage" className={`${fieldStyles.input} flex-1 min-w-40 font-semibold`}>
+              {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            {resume && <a href={resume} target="_blank" rel="noopener noreferrer" className={buttonStyles.secondary}><FileText className="w-4 h-4" /> Resume</a>}
+            <button onClick={onDelete} className={`${buttonStyles.secondary} text-rose-500! hover:bg-rose-500/10!`} aria-label="Delete application"><Trash2 className="w-4 h-4" /></button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-8">
+          <DrawerSection title="Contact">
+            <ul className="space-y-2.5 text-sm">
+              {c?.user?.email && <li className="flex items-center gap-3"><Mail className="w-4 h-4 text-(--text-muted)" /><a href={`mailto:${c.user.email}`}>{c.user.email}</a></li>}
+              {c?.phone && <li className="flex items-center gap-3"><Phone className="w-4 h-4 text-(--text-muted)" /><a href={`tel:${c.phone}`}>{c.phone}</a></li>}
+              {c?.education && <li className="flex items-center gap-3 text-(--text-primary)"><GraduationCap className="w-4 h-4 text-(--text-muted)" />{c.education}</li>}
+            </ul>
+          </DrawerSection>
+
+          {(INTERVIEW_STAGES.includes(app.status) || app.interview_date) && (
+            <DrawerSection title="Interview">
+              <form onSubmit={saveInterview} className="rounded-2xl border border-(--border-color) bg-(--bg-card) p-4 space-y-3">
+                {app.interview_date && (
+                  <p className="flex items-center gap-2 text-sm font-medium text-(--success)">
+                    <Calendar className="w-4 h-4" />
+                    {new Date(app.interview_date).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                  </p>
+                )}
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className={fieldStyles.label}>Date and time</span>
+                    <input type="datetime-local" required value={interviewDate} onChange={(e) => setInterviewDate(e.target.value)} className={fieldStyles.input} />
+                  </label>
+                  <label className="block">
+                    <span className={fieldStyles.label}>Meeting link</span>
+                    <input type="text" value={meetLink} onChange={(e) => setMeetLink(e.target.value)} placeholder="meet.google.com/…" className={fieldStyles.input} />
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" disabled={savingInterview} className={`${buttonStyles.primary} flex-1`}>
+                    {savingInterview ? <Spinner size={16} /> : <><Video className="w-4 h-4" /> {app.interview_date ? 'Update interview' : 'Schedule & email candidate'}</>}
+                  </button>
+                  {safeUrl(app.interview?.meet_link) && (
+                    <a href={safeUrl(app.interview?.meet_link)} target="_blank" rel="noopener noreferrer" className={buttonStyles.secondary}>Join</a>
+                  )}
+                </div>
+              </form>
+            </DrawerSection>
+          )}
+
+          {app.status === 'Offer Extended' && (
+            <DrawerSection title="Offer letter">
+              <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-4">
+                {app.offer_letter_url ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="flex items-center gap-2 text-sm font-medium text-emerald-500"><CheckCircle2 className="w-4 h-4" /> Sent to the candidate</span>
+                    <a href={safeUrl(app.offer_letter_url)} target="_blank" rel="noopener noreferrer" className={buttonStyles.secondary}>View PDF</a>
+                  </div>
+                ) : (
+                  <button onClick={generateOffer} disabled={generatingOffer} className={`${buttonStyles.primary} w-full bg-emerald-600! hover:bg-emerald-700!`}>
+                    {generatingOffer ? <Spinner size={16} /> : 'Generate & send offer letter'}
+                  </button>
+                )}
+              </div>
+            </DrawerSection>
+          )}
+
+          {(c?.skills || c?.experience) && (
+            <DrawerSection title="Profile">
+              {splitSkills(c?.skills).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-4">
+                  {splitSkills(c?.skills).map((skill) => (
+                    <span key={skill} className="px-2.5 py-1 rounded-full text-xs font-medium bg-(--accent-primary)/10 text-(--accent-primary)">{skill}</span>
+                  ))}
+                </div>
+              )}
+              {c?.experience && (
+                <div className="rounded-2xl border border-(--border-color) bg-(--bg-card) p-4">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-(--text-primary) mb-2"><Briefcase className="w-4 h-4 text-(--text-muted)" /> Experience</p>
+                  <p className="text-sm text-(--text-secondary) whitespace-pre-line leading-relaxed">{c.experience}</p>
+                </div>
+              )}
+            </DrawerSection>
+          )}
+
+          <DrawerSection title={`Scorecards${scorecards.length ? ` (${scorecards.length})` : ''}`}>
+            {scorecards.length > 0 && (
+              <>
+                <div className="grid grid-cols-3 gap-2 mb-3">
+                  {([['Communication', 'communication_score'], ['Technical', 'technical_score'], ['Culture', 'culture_score']] as const).map(([label, key]) => (
+                    <div key={key} className="rounded-xl bg-(--bg-card) border border-(--border-color) p-3 text-center">
+                      <p className="text-lg font-bold text-(--text-primary)">{avg(key)}</p>
+                      <p className="text-[11px] text-(--text-muted)">{label} avg</p>
+                    </div>
+                  ))}
+                </div>
+                <ul className="space-y-2.5 mb-4">
+                  {scorecards.map((sc) => (
+                    <li key={sc.id} className="rounded-xl bg-(--bg-card) border border-(--border-color) p-3.5">
+                      <div className="flex items-center justify-between text-sm mb-1.5">
+                        <span className="font-semibold text-(--text-primary)">{sc.interviewer_name}</span>
+                        <span className="text-xs text-(--text-muted)">{new Date(sc.created_at).toLocaleDateString()}</span>
+                      </div>
+                      <p className="text-xs text-(--text-secondary)">
+                        Communication {sc.communication_score} · Technical {sc.technical_score} · Culture {sc.culture_score}
+                      </p>
+                      {sc.comments && <p className="text-sm text-(--text-primary) mt-2">“{sc.comments}”</p>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <form onSubmit={submitScorecard} className="rounded-2xl border border-dashed border-(--border-color-light) p-4 space-y-4">
+              <p className="text-sm font-semibold text-(--text-primary)">Add feedback</p>
+              <input value={newScorecard.interviewer_name} onChange={(e) => setNewScorecard({ ...newScorecard, interviewer_name: e.target.value })} placeholder="Interviewer name" maxLength={120} className={fieldStyles.input} />
+              <ScorePicker label="Communication" value={newScorecard.communication_score} onChange={(v) => setNewScorecard({ ...newScorecard, communication_score: v })} />
+              <ScorePicker label="Technical" value={newScorecard.technical_score} onChange={(v) => setNewScorecard({ ...newScorecard, technical_score: v })} />
+              <ScorePicker label="Culture fit" value={newScorecard.culture_score} onChange={(v) => setNewScorecard({ ...newScorecard, culture_score: v })} />
+              <textarea value={newScorecard.comments} onChange={(e) => setNewScorecard({ ...newScorecard, comments: e.target.value })} placeholder="Notes (shared with the candidate)" rows={3} maxLength={5000} className={`${fieldStyles.input} resize-y`} />
+              <button type="submit" disabled={savingScorecard} className={`${buttonStyles.primary} w-full`}>
+                {savingScorecard ? <Spinner size={16} /> : 'Save scorecard'}
+              </button>
+            </form>
+          </DrawerSection>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default ApplicantManagement;

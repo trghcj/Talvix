@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Users, UserMinus, UserPlus, X } from 'lucide-react';
+import { Spinner } from '../../components/ui/kit';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../services/api';
 import { useApiData } from '../../hooks/useApiData';
@@ -102,7 +103,7 @@ export default function UserManagement() {
 
       <div className="glass-card overflow-hidden hover:translate-y-0!">
         {loading ? (
-          <div className="p-12 flex justify-center"><span className="loader" /></div>
+          <div className="p-12 flex justify-center"><Spinner size={28} /></div>
         ) : members.length === 0 ? (
           <p className="p-12 text-center text-(--text-secondary)">No members found in this organization.</p>
         ) : (

@@ -270,3 +270,28 @@ class UploadValidationTests(ApiTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecruiterDashboardTests(ApiTestCase):
+    def test_dashboard_metrics_timeline_and_top_jobs(self):
+        self._apply(self.open_job)
+        hired = self._apply(self.closed_job)
+        hired.status = ApplicationStatus.hired
+        self.db.commit()
+        self.as_user(self.recruiter)
+        res = self.client.get(f"/api/recruiter/dashboard?organization_id={self.org.id}")
+        self.assertEqual(res.status_code, 200, res.text)
+        data = res.json()
+        self.assertEqual(data["metrics"]["total_applicants"], 2)
+        self.assertEqual(data["metrics"]["hired"], 1)
+        self.assertEqual(data["metrics"]["hiring_rate"], "50.0%")
+        self.assertEqual(data["metrics"]["average_score"], 42)
+        self.assertEqual(data["funnel"]["Applied"], 1)
+        self.assertEqual(len(data["timeline"]), 30)
+        self.assertEqual(sum(d["applications"] for d in data["timeline"]), 2)
+        self.assertEqual({j["title"] for j in data["top_jobs"]}, {"Open role", "Closed role"})
+
+    def test_dashboard_requires_membership(self):
+        self.as_user(self.outsider)
+        res = self.client.get(f"/api/recruiter/dashboard?organization_id={self.org.id}")
+        self.assertEqual(res.status_code, 403)

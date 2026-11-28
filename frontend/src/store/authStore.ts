@@ -6,6 +6,7 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   signInWithPopup,
+  sendPasswordResetEmail,
   updateProfile
 } from 'firebase/auth';
 import type { User } from 'firebase/auth';
@@ -51,6 +52,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   fetchDbUser: () => Promise<void>;
   fetchOrganizations: () => Promise<void>;
@@ -118,6 +120,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     } catch (err) {
       set({ error: authErrorMessage(err, 'Failed to authenticate with Google') });
+      throw err;
+    }
+  },
+
+  resetPassword: async (email) => {
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (err) {
+      // Don't reveal whether an account exists for this email.
+      if ((err as { code?: string }).code === 'auth/user-not-found') return;
+      set({ error: authErrorMessage(err, 'Could not send the reset email') });
       throw err;
     }
   },

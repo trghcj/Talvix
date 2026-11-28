@@ -2,14 +2,15 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend,
-} from 'recharts';
-import { Briefcase, Users, CalendarCheck, Send, TrendingUp, Building2, KeyRound, ArrowRight, Plus } from 'lucide-react';
+  Briefcase, Users, CalendarCheck, Send, TrendingUp, Building2, KeyRound, ArrowRight, Plus, Gauge, Globe, Inbox,
+} from 'lucide-react';
 import { apiClient } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useApiData } from '../hooks/useApiData';
 import { apiErrorMessage } from '../types/api';
+import { EmptyState, PageHeader, Panel, Skeleton, StatCard } from '../components/ui/kit';
+import { buttonStyles } from '../components/ui/styles';
+import { ApplicationsOverTime, PipelineFunnel, StageDonut, TopJobs } from './recruiter/dashboardCharts';
 
 interface RecruiterDashboardData {
   metrics: {
@@ -17,17 +18,15 @@ interface RecruiterDashboardData {
     total_applicants: number;
     interviews_scheduled: number;
     offers_extended: number;
+    hired: number;
     hiring_rate: string;
+    average_score: number | null;
+    applications_last_30_days: number;
   };
   funnel: Record<string, number>;
+  timeline: { date: string; applications: number }[];
+  top_jobs: { job_id: number; title: string; applicants: number }[];
 }
-
-const COLORS = ['#6366f1', '#3b82f6', '#06b6d4', '#14b8a6', '#22c55e', '#eab308', '#f97316', '#ef4444', '#a855f7'];
-
-const tooltipStyle = {
-  contentStyle: { backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 8, color: 'var(--text-primary)' },
-  itemStyle: { color: 'var(--text-primary)' },
-};
 
 function NoOrganization() {
   const { fetchOrganizations } = useAuthStore();
@@ -112,99 +111,68 @@ export const RecruiterDashboard = () => {
 
   if (!activeOrganization) return <NoOrganization />;
 
-  const funnelData = data ? Object.entries(data.funnel).map(([name, count]) => ({ name, count })).filter((item) => item.count > 0) : [];
-  const stats = [
-    { label: 'Active jobs', value: data?.metrics.active_jobs, icon: Briefcase },
-    { label: 'Applicants', value: data?.metrics.total_applicants, icon: Users },
-    { label: 'In interviews', value: data?.metrics.interviews_scheduled, icon: CalendarCheck },
-    { label: 'Offers extended', value: data?.metrics.offers_extended, icon: Send },
-    { label: 'Hiring rate', value: data?.metrics.hiring_rate, icon: TrendingUp },
-  ];
+  const m = data?.metrics;
+  const hasApplicants = (m?.total_applicants ?? 0) > 0;
 
   return (
     <div className="max-w-7xl mx-auto animate-fade-in">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary)">Hiring overview</h1>
-          <p className="text-(--text-secondary) mt-1">{activeOrganization.name}</p>
-        </div>
-        <div className="flex gap-3">
-          <Link to="/dashboard/jobs" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-(--border-color) bg-(--bg-surface) text-(--text-primary)! font-semibold hover:bg-(--bg-secondary) transition">
-            Manage jobs <ArrowRight className="w-4 h-4" />
-          </Link>
-          <Link to="/dashboard/jobs/create" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-(--accent-primary) hover:bg-(--accent-hover) text-white! font-semibold shadow-lg shadow-(color:--accent-glow) transition">
-            <Plus className="w-4 h-4" /> Post a job
-          </Link>
-        </div>
+      <PageHeader
+        title="Hiring overview"
+        subtitle={activeOrganization.name}
+        actions={
+          <>
+            <Link to="/dashboard/career-page" className={buttonStyles.secondary}><Globe className="w-4 h-4" /> Careers page</Link>
+            <Link to="/dashboard/jobs/create" className={buttonStyles.primary}><Plus className="w-4 h-4" /> Post a job</Link>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+        <StatCard label="Active jobs" value={m?.active_jobs ?? 0} icon={Briefcase} tone="blue" loading={loading} />
+        <StatCard label="Applicants" value={m?.total_applicants ?? 0} icon={Users} tone="violet" loading={loading} hint={m ? `${m.applications_last_30_days} in the last 30 days` : undefined} />
+        <StatCard label="In interviews" value={m?.interviews_scheduled ?? 0} icon={CalendarCheck} tone="amber" loading={loading} />
+        <StatCard label="Offers out" value={m?.offers_extended ?? 0} icon={Send} tone="teal" loading={loading} />
+        <StatCard label="Hiring rate" value={m?.hiring_rate ?? '0%'} icon={TrendingUp} tone="emerald" loading={loading} hint={m ? `${m.hired} hired` : undefined} />
+        <StatCard label="Avg. match" value={m?.average_score != null ? `${m.average_score}%` : '—'} icon={Gauge} tone="rose" loading={loading} />
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
-        {stats.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="glass-card p-5">
-            <div className="flex items-center justify-between text-(--text-secondary)">
-              <span className="text-sm">{label}</span>
-              <Icon className="w-4 h-4" />
-            </div>
-            {loading ? (
-              <div className="h-8 w-14 mt-2 rounded bg-(--bg-secondary) animate-pulse" />
-            ) : (
-              <p className="text-3xl font-bold text-(--text-primary) mt-1">{value ?? 0}</p>
+      {!loading && !hasApplicants ? (
+        <Panel>
+          <EmptyState
+            icon={Inbox}
+            title="No applicants yet"
+            description="Post a job and share your careers page. Charts appear here as soon as people apply."
+            action={<Link to="/dashboard/career-page" className={buttonStyles.primary}>Open careers page builder</Link>}
+          />
+        </Panel>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <Panel title="Applications, last 30 days" className="lg:col-span-2">
+            {loading || !data ? <Skeleton className="h-64" /> : <ApplicationsOverTime data={data.timeline} />}
+          </Panel>
+
+          <Panel title="Candidates by stage">
+            {loading || !data ? <Skeleton className="h-44" /> : <StageDonut funnel={data.funnel} />}
+          </Panel>
+
+          <Panel
+            title="Pipeline"
+            className="lg:col-span-2"
+            action={<Link to="/dashboard/applicants" className="text-sm font-semibold inline-flex items-center gap-1">Open board <ArrowRight className="w-4 h-4" /></Link>}
+          >
+            {loading || !data ? <Skeleton className="h-72" /> : <PipelineFunnel funnel={data.funnel} />}
+          </Panel>
+
+          <Panel
+            title="Most applied-to jobs"
+            action={<Link to="/dashboard/jobs" className="text-sm font-semibold inline-flex items-center gap-1">All jobs <ArrowRight className="w-4 h-4" /></Link>}
+          >
+            {loading || !data ? <Skeleton className="h-56" /> : data.top_jobs.length ? <TopJobs jobs={data.top_jobs} /> : (
+              <p className="text-sm text-(--text-secondary)">No applications yet.</p>
             )}
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <section className="glass-card p-6 lg:col-span-2 hover:translate-y-0!">
-          <h2 className="text-lg font-bold text-(--text-primary) mb-4">Pipeline</h2>
-          {funnelData.length === 0 ? (
-            <EmptyChart loading={loading} />
-          ) : (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={funnelData} layout="vertical" margin={{ top: 5, right: 20, left: 30, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
-                  <XAxis type="number" stroke="var(--text-muted)" allowDecimals={false} />
-                  <YAxis dataKey="name" type="category" stroke="var(--text-secondary)" width={120} tick={{ fontSize: 12 }} />
-                  <Tooltip {...tooltipStyle} cursor={{ fill: 'var(--bg-secondary)' }} />
-                  <Bar dataKey="count" barSize={24} radius={[0, 8, 8, 0]}>
-                    {funnelData.map((item, index) => <Cell key={item.name} fill={COLORS[index % COLORS.length]} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </section>
-
-        <section className="glass-card p-6 hover:translate-y-0!">
-          <h2 className="text-lg font-bold text-(--text-primary) mb-4">Candidates by stage</h2>
-          {funnelData.length === 0 ? (
-            <EmptyChart loading={loading} />
-          ) : (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={funnelData} cx="50%" cy="45%" innerRadius={55} outerRadius={80} paddingAngle={4} dataKey="count" nameKey="name">
-                    {funnelData.map((item, index) => <Cell key={item.name} fill={COLORS[index % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip {...tooltipStyle} />
-                  <Legend verticalAlign="bottom" height={48} wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </section>
-      </div>
+          </Panel>
+        </div>
+      )}
     </div>
   );
 };
-
-function EmptyChart({ loading }: { loading: boolean }) {
-  if (loading) return <div className="h-72 rounded-xl bg-(--bg-secondary) animate-pulse" />;
-  return (
-    <div className="h-72 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-(--border-color-light)">
-      <p className="font-semibold text-(--text-primary)">No applicants yet</p>
-      <p className="text-sm text-(--text-secondary) mt-1">Share your careers page to start receiving applications.</p>
-    </div>
-  );
-}

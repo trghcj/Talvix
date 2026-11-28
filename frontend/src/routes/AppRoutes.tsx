@@ -2,6 +2,11 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { useRedirectAfterAuth } from '../utils/redirect';
+import { Spinner } from '../components/ui/kit';
+
+const FullScreenLoader = () => (
+  <div className="min-h-dvh flex items-center justify-center bg-(--bg-base)"><Spinner size={32} /></div>
+);
 
 // We'll create these pages next
 import { Login } from '../pages/Login';
@@ -47,7 +52,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
 
   if (loading) {
-    return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
+    return <FullScreenLoader />;
   }
 
   if (!user) {
@@ -64,7 +69,7 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
   const redirectTo = useRedirectAfterAuth();
 
   if (loading) {
-    return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
+    return <FullScreenLoader />;
   }
 
   if (user) {
@@ -77,7 +82,7 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
 // Admin Route Wrapper
 const AdminRoute = ({ children }: { children: React.ReactNode }) => {
   const { isOrgAdmin, loading } = useAuthStore();
-  if (loading) return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
+  if (loading) return <FullScreenLoader />;
   if (!isOrgAdmin) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };
@@ -85,7 +90,7 @@ const AdminRoute = ({ children }: { children: React.ReactNode }) => {
 // Super Admin Route Wrapper
 const SuperAdminRoute = ({ children }: { children: React.ReactNode }) => {
   const { isSuperAdmin, loading } = useAuthStore();
-  if (loading) return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
+  if (loading) return <FullScreenLoader />;
   if (!isSuperAdmin) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };
@@ -94,7 +99,7 @@ const SuperAdminRoute = ({ children }: { children: React.ReactNode }) => {
 const RequiresOrganizationRoute = ({ children }: { children: React.ReactNode }) => {
   const { activeRole, activeOrganization, loading } = useAuthStore();
   
-  if (loading) return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
+  if (loading) return <FullScreenLoader />;
   
   // If they are a recruiter and don't have an active organization, redirect to the overview page to create/join one
   if (activeRole === 'recruiter' && !activeOrganization) {
@@ -108,7 +113,7 @@ export const AppRoutes = () => {
   return (
     <Router>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
         
         <Route path="/login" element={
           <PublicRoute>
