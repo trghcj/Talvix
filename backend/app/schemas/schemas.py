@@ -35,6 +35,12 @@ class UserResponse(UserBase):
 
     model_config = ConfigDict(from_attributes=True)
 
+    # Rows created before this column existed hold NULL; treat that as False.
+    @field_validator("is_super_admin", mode="before")
+    @classmethod
+    def _null_is_false(cls, value):
+        return bool(value)
+
 # Candidates
 class CandidateBase(BaseModel):
     phone: Optional[str] = None
