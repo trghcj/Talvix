@@ -46,9 +46,31 @@ function Field({ label, hint, children, className }: { label: string; hint?: str
   );
 }
 
+const BLANK_ENTITIES = new Set(['&nbsp;', '&#160;', '&#xa0;']);
+
+/**
+ * True if the editor's HTML has any visible character outside of tags.
+ * Validation only: scans characters instead of parsing or rewriting the HTML,
+ * and the result is never rendered.
+ */
 const hasVisibleText = (html: string) => {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  return !!doc.body.textContent?.trim();
+  let inTag = false;
+  for (let i = 0; i < html.length; i++) {
+    const ch = html[i];
+    if (inTag) {
+      if (ch === '>') inTag = false;
+    } else if (ch === '<') {
+      inTag = true;
+    } else if (ch === '&') {
+      const end = html.indexOf(';', i);
+      const entity = end > i && end - i <= 8 ? html.slice(i, end + 1).toLowerCase() : '';
+      if (!BLANK_ENTITIES.has(entity)) return true; // e.g. &amp; is visible text
+      i = end;
+    } else if (ch.trim()) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const CreateJob = () => {
