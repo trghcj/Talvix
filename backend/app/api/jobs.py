@@ -21,6 +21,18 @@ def verify_org_member(db: Session, user_id: int, org_id: int):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this organization")
     return member
 
+
+# Roles allowed to edit a job's details. Recruiters can still post jobs and open/close them.
+JOB_EDITOR_ROLES = ("owner", "admin")
+
+
+def verify_job_editor(db: Session, user_id: int, org_id: int):
+    member = verify_org_member(db, user_id, org_id)
+    if member.role not in JOB_EDITOR_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Only the company owner or an admin can edit jobs")
+    return member
+
 @router.post("", response_model=JobResponse)
 def create_job(
     job_in: JobCreate,
@@ -86,15 +98,21 @@ def update_job(
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-        
-    verify_org_member(db, current_user.id, job.organization_id)
-        
+    if job.status == JobStatus.deleted:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    verify_job_editor(db, current_user.id, job.organization_id)
+
     update_data = job_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         if value is None and key in ("title", "description", "status"):
             continue  # required columns can't be cleared
         setattr(job, key, value)
-        
+
+    if job.salary_min is not None and job.salary_max is not None and job.salary_min > job.salary_max:
+        db.rollback()
+        raise HTTPException(status_code=422, detail="Minimum salary must not exceed the maximum")
+
     db.commit()
     db.refresh(job)
     return job

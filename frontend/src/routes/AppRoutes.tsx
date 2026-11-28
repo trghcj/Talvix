@@ -141,6 +141,7 @@ export const AppRoutes = () => {
           {/* Recruiter Routes */}
           <Route path="jobs" element={<RequiresOrganizationRoute><JobManagement /></RequiresOrganizationRoute>} />
           <Route path="jobs/create" element={<RequiresOrganizationRoute><CreateJob /></RequiresOrganizationRoute>} />
+          <Route path="jobs/:jobId/edit" element={<AdminRoute><RequiresOrganizationRoute><CreateJob /></RequiresOrganizationRoute></AdminRoute>} />
           <Route path="jobs/:jobId/applicants" element={<RequiresOrganizationRoute><ApplicantManagement /></RequiresOrganizationRoute>} />
           <Route path="applicants" element={<RequiresOrganizationRoute><ApplicantManagement /></RequiresOrganizationRoute>} />
           <Route path="career-page" element={<RequiresOrganizationRoute><CareerPageBuilder /></RequiresOrganizationRoute>} />

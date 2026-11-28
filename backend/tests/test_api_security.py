@@ -195,11 +195,35 @@ class ApplicationRulesTests(ApiTestCase):
 
 
 class OrganizationRulesTests(ApiTestCase):
+    def test_only_owner_or_admin_can_edit_job(self):
+        url = f"/api/jobs/{self.open_job.id}"
+        self.as_user(self.recruiter)
+        self.assertEqual(self.client.put(url, json={"title": "Recruiter edit"}).status_code, 403)
+        self.as_user(self.outsider)
+        self.assertEqual(self.client.put(url, json={"title": "Outsider edit"}).status_code, 403)
+
+        self.db.query(OrganizationMember).filter_by(user_id=self.recruiter.id).update({"role": "admin"})
+        self.db.commit()
+        self.as_user(self.recruiter)
+        res = self.client.put(url, json={"title": "Admin edit", "application_deadline": "2030-01-01T10:00:00Z"})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["title"], "Admin edit")
+
+        # Recruiters keep the open/close action.
+        self.db.query(OrganizationMember).filter_by(user_id=self.recruiter.id).update({"role": "recruiter"})
+        self.db.commit()
+        self.assertEqual(self.client.patch(f"{url}/status", json={"status": "Closed"}).status_code, 200)
+
+    def test_edit_rejects_min_salary_above_max(self):
+        self.as_user(self.owner)
+        res = self.client.put(f"/api/jobs/{self.open_job.id}", json={"salary_min": 900, "salary_max": 100})
+        self.assertEqual(res.status_code, 422)
+
     def test_job_cannot_be_moved_to_another_organization(self):
         other_org = Organization(name="Other", owner_id=self.outsider.id)
         self.db.add(other_org)
         self.db.commit()
-        self.as_user(self.recruiter)
+        self.as_user(self.owner)
         res = self.client.put(f"/api/jobs/{self.open_job.id}", json={"organization_id": other_org.id, "title": "Renamed"})
         self.assertEqual(res.status_code, 200, res.text)
         self.db.refresh(self.open_job)
