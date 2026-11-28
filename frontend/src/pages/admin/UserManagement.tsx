@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Users, UserMinus, UserPlus, X } from 'lucide-react';
 import { Spinner } from '../../components/ui/kit';
@@ -162,7 +163,7 @@ export default function UserManagement() {
         )}
       </div>
 
-      {isInviteOpen && (
+      {isInviteOpen && createPortal(
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={closeInvite}>
           <div role="dialog" aria-modal="true" aria-labelledby="invite-title" className="bg-(--bg-card) border border-(--border-color) rounded-2xl max-w-md w-full shadow-2xl p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
@@ -200,7 +201,8 @@ export default function UserManagement() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
