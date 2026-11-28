@@ -13,24 +13,55 @@ import { safeUrl } from '../utils/safeUrl';
 const MAX_RESUME_MB = 5;
 const MAX_IMAGE_MB = 2;
 
-interface ExperienceEntry { title: string; subtitle?: string; points: string[] }
+interface ExperienceEntry { title: string; subtitle?: string; dates?: string; points: string[] }
 
-/** Turns free-text experience (as written or parsed from a resume) into entries with bullet points. */
+const BULLET = /^[•\-*▪◦●➢✓]\s*/;
+const MONTH = '(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?\\s*|\\d{1,2}\\s*/\\s*)';
+const DATE_RANGE = new RegExp(`${MONTH}?(?:19|20)\\d{2}\\s*(?:-|–|—|to)\\s*(?:${MONTH}?(?:19|20)\\d{2}|present|current|now|till date)`, 'i');
+const SENTENCE_END = /[.!?;]$/;
+
+/** "Pragmys | Technical Intern 08/2026 - Present" -> title, role and dates. */
+const toEntry = (line: string): ExperienceEntry => {
+  const dates = line.match(DATE_RANGE)?.[0];
+  const rest = (dates ? line.replace(dates, '') : line).replace(/[\s|,–—-]+$/, '').trim();
+  const parts = rest.split(/\s+\|\s+|\s[–—-]\s/).map((p) => p.trim()).filter(Boolean);
+  return { title: parts[0] || rest, subtitle: parts.slice(1).join(' · ') || undefined, dates, points: [] };
+};
+
+const isTitle = (line: string) =>
+  (DATE_RANGE.test(line) && line.split(/\s+/).length <= 16) ||
+  (line.split(/\s+/).length <= 8 && !SENTENCE_END.test(line) && /^[A-Z0-9]/.test(line));
+
+/**
+ * Turns experience text into entries with bullet points. New uploads arrive as title lines
+ * and "• " bullets; older ones are raw PDF lines, so wrapped sentences are rejoined here too.
+ */
 const parseExperience = (text: string): ExperienceEntry[] => {
   const entries: ExperienceEntry[] = [];
   let current: ExperienceEntry | null = null;
+  const addPoint = (point: string) => {
+    if (!current) { current = { title: 'Experience', points: [] }; entries.push(current); }
+    current.points.push(point);
+  };
   for (const raw of text.split('\n')) {
-    const line = raw.trim();
+    const line = raw.trim().replace(/\s+/g, ' ');
     if (!line) continue;
-    if (/^[•\-*▪◦]/.test(line)) {
-      if (!current) { current = { title: 'Experience', points: [] }; entries.push(current); }
-      current.points.push(line.replace(/^[•\-*▪◦]\s*/, ''));
-    } else if (current && current.points.length > 0 && /^[a-z(]/.test(line)) {
-      current.points[current.points.length - 1] += ` ${line}`; // wrapped bullet line
-    } else {
-      const [title, ...rest] = line.split(/\s[–—-]\s/);
-      current = { title: title.trim(), subtitle: rest.join(' – ').trim() || undefined, points: [] };
+    const entry = current as ExperienceEntry | null;
+    const last = entry?.points[entry.points.length - 1];
+    const titleLike = DATE_RANGE.test(line) || line.includes(' | ');
+    if (BULLET.test(line)) {
+      const body = line.replace(BULLET, '');
+      if (DATE_RANGE.test(body) && isTitle(body)) { current = toEntry(body); entries.push(current); }
+      else addPoint(body);
+    } else if (entry && last !== undefined && (/^[a-z(]/.test(line) || (!SENTENCE_END.test(last) && !titleLike))) {
+      entry.points[entry.points.length - 1] = `${last} ${line}`; // wrapped line
+    } else if (entry && !entry.points.length && !entry.dates && DATE_RANGE.test(line) && DATE_RANGE.exec(line)?.[0] === line) {
+      entry.dates = line; // dates on their own line under the title
+    } else if (isTitle(line)) {
+      current = toEntry(line);
       entries.push(current);
+    } else {
+      addPoint(line);
     }
   }
   return entries;
@@ -142,7 +173,10 @@ export const CandidateProfileView = () => {
                   <li key={i} className="relative pl-8 pb-6 last:pb-0">
                     {i < experience.length - 1 && <span className="absolute left-[7px] top-5 bottom-0 w-px bg-(--border-color-light)" />}
                     <span className="absolute left-0 top-1.5 w-[15px] h-[15px] rounded-full border-[3px] border-(--accent-primary) bg-(--bg-card)" />
-                    <h3 className="font-semibold text-(--text-primary)">{entry.title}</h3>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <h3 className="font-semibold text-(--text-primary)">{entry.title}</h3>
+                      {entry.dates && <span className="text-xs font-medium text-(--text-muted) whitespace-nowrap">{entry.dates.replace(/\s*[–—-]\s*|\s+to\s+/i, ' – ')}</span>}
+                    </div>
                     {entry.subtitle && <p className="text-sm text-(--accent-primary) font-medium">{entry.subtitle}</p>}
                     {entry.points.length > 0 && (
                       <ul className="mt-2 space-y-1.5">

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Editor, { type ContentEditableEvent } from 'react-simple-wysiwyg';
-import { Briefcase, CheckCircle2, FileText, MapPin, PlusCircle, UploadCloud, Wallet } from 'lucide-react';
+import { Briefcase, CheckCircle2, FileText, MapPin, Pencil, PlusCircle, UploadCloud, Wallet } from 'lucide-react';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
-import { apiErrorMessage } from '../../types/api';
-import { Badge, PageHeader, Panel, Spinner } from '../../components/ui/kit';
+import { useApiData } from '../../hooks/useApiData';
+import { apiErrorMessage, type Job } from '../../types/api';
+import { Badge, EmptyState, PageHeader, PageLoader, Panel, Spinner } from '../../components/ui/kit';
 import { buttonStyles, fieldStyles } from '../../components/ui/styles';
 import { formatSalary } from '../../utils/safeUrl';
 
@@ -35,6 +36,31 @@ const INITIAL = {
 };
 
 type FormState = typeof INITIAL;
+
+/** ISO timestamp -> value for <input type="datetime-local"> in the viewer's timezone. */
+const toLocalInput = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+const formFromJob = (job: Job): FormState => ({
+  title: job.title ?? '',
+  department: job.department ?? '',
+  location: job.location ?? '',
+  employment_type: job.employment_type || INITIAL.employment_type,
+  work_mode: job.work_mode || INITIAL.work_mode,
+  experience_required: job.experience_required ?? '',
+  job_level: job.job_level || INITIAL.job_level,
+  salary_min: job.salary_min != null ? String(job.salary_min) : '',
+  salary_max: job.salary_max != null ? String(job.salary_max) : '',
+  currency: job.currency || INITIAL.currency,
+  openings: String(job.openings ?? 1),
+  skills_required: job.skills_required ?? '',
+  application_deadline: toLocalInput(job.application_deadline),
+  job_category: job.job_category || INITIAL.job_category,
+});
 
 function Field({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -73,15 +99,33 @@ const hasVisibleText = (html: string) => {
   return false;
 };
 
+/** /dashboard/jobs/create posts a new job; /dashboard/jobs/:jobId/edit edits one (owner/admin only). */
 const CreateJob = () => {
+  const { jobId } = useParams();
+  const { activeOrganization } = useAuthStore();
+  const orgId = activeOrganization?.id;
+  const { data: jobs, loading } = useApiData<Job[]>(jobId && orgId ? `/api/recruiter/jobs?organization_id=${orgId}` : null);
+
+  if (!jobId) return <JobForm />;
+  if (loading || !jobs) return <PageLoader />;
+  const job = jobs.find((j) => String(j.id) === jobId && j.status !== 'Deleted');
+  if (!job) {
+    return <Panel><EmptyState icon={Briefcase} title="Job not found" description="It may have been deleted or belong to another organization." /></Panel>;
+  }
+  return <JobForm key={job.id} job={job} />;
+};
+
+function JobForm({ job }: { job?: Job }) {
   const { activeOrganization } = useAuthStore();
   const navigate = useNavigate();
-  const [form, setForm] = useState<FormState>(INITIAL);
-  const [description, setDescription] = useState('');
-  const [jdPdfUrl, setJdPdfUrl] = useState<string | null>(null);
-  const [jdName, setJdName] = useState('');
+  const editing = !!job;
+  const initialForm = job ? formFromJob(job) : INITIAL;
+  const [form, setForm] = useState<FormState>(initialForm);
+  const [description, setDescription] = useState(job?.description ?? '');
+  const [jdPdfUrl, setJdPdfUrl] = useState<string | null>(job?.jd_pdf_url ?? null);
+  const [jdName, setJdName] = useState(job?.jd_pdf_url ? 'Current PDF' : '');
   const [isUploadingJd, setIsUploadingJd] = useState(false);
-  const [submitting, setSubmitting] = useState<'Open' | 'Draft' | null>(null);
+  const [submitting, setSubmitting] = useState<'Open' | 'Draft' | 'Save' | null>(null);
 
   const set = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [e.target.name]: e.target.value });
 
@@ -107,29 +151,35 @@ const CreateJob = () => {
     }
   };
 
-  const submit = async (status: 'Open' | 'Draft') => {
+  const submit = async (status: 'Open' | 'Draft' | 'Save') => {
     const min = form.salary_min ? Number(form.salary_min) : null;
     const max = form.salary_max ? Number(form.salary_max) : null;
     if (!form.title.trim()) return void toast.error('Add a job title');
     if (!hasVisibleText(description)) return void toast.error('Add a job description');
     if (min !== null && max !== null && min > max) return void toast.error('Minimum salary must be less than the maximum');
-    if (form.application_deadline && new Date(form.application_deadline) < new Date()) return void toast.error('The application deadline is in the past');
+    // An unchanged past deadline is allowed so other fields of an expired job can still be edited.
+    const deadlineChanged = form.application_deadline !== initialForm.application_deadline;
+    if (form.application_deadline && deadlineChanged && new Date(form.application_deadline) < new Date()) return void toast.error('The application deadline is in the past');
 
+    const payload = {
+      ...form,
+      title: form.title.trim(),
+      description,
+      salary_min: min,
+      salary_max: max,
+      openings: Math.max(1, Number(form.openings) || 1),
+      jd_pdf_url: jdPdfUrl,
+      application_deadline: form.application_deadline ? new Date(form.application_deadline).toISOString() : null,
+    };
     setSubmitting(status);
     try {
-      await apiClient.post('/api/jobs', {
-        ...form,
-        title: form.title.trim(),
-        organization_id: activeOrganization?.id,
-        description,
-        salary_min: min,
-        salary_max: max,
-        openings: Math.max(1, Number(form.openings) || 1),
-        jd_pdf_url: jdPdfUrl,
-        application_deadline: form.application_deadline ? new Date(form.application_deadline).toISOString() : null,
-        status,
-      });
-      toast.success(status === 'Open' ? 'Job published — it is live on your careers page' : 'Draft saved');
+      if (job) {
+        await apiClient.put(`/api/jobs/${job.id}`, payload);
+        toast.success('Job updated');
+      } else {
+        await apiClient.post('/api/jobs', { ...payload, organization_id: activeOrganization?.id, status });
+        toast.success(status === 'Open' ? 'Job published — it is live on your careers page' : 'Draft saved');
+      }
       navigate('/dashboard/jobs');
     } catch (err) {
       toast.error(apiErrorMessage(err, 'Failed to save the job'));
@@ -149,9 +199,14 @@ const CreateJob = () => {
 
   return (
     <div className="max-w-6xl mx-auto animate-fade-in">
-      <PageHeader title="Post a job" subtitle={`Publishing for ${activeOrganization?.name}`} icon={PlusCircle} back={{ to: '/dashboard/jobs', label: 'Back to jobs' }} />
+      <PageHeader
+        title={editing ? 'Edit job' : 'Post a job'}
+        subtitle={job ? `${job.title} · ${job.status}` : `Publishing for ${activeOrganization?.name}`}
+        icon={editing ? Pencil : PlusCircle}
+        back={{ to: '/dashboard/jobs', label: 'Back to jobs' }}
+      />
 
-      <form onSubmit={(e) => { e.preventDefault(); submit('Open'); }} className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <form onSubmit={(e) => { e.preventDefault(); submit(editing ? 'Save' : 'Open'); }} className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="lg:col-span-2 space-y-6">
           <Panel title="The basics">
             <div className="grid sm:grid-cols-2 gap-4">
@@ -207,6 +262,11 @@ const CreateJob = () => {
               </span>
               <input type="file" accept="application/pdf,.pdf" onChange={handleFileUpload} className="sr-only" />
             </label>
+            {jdPdfUrl && (
+              <button type="button" onClick={() => { setJdPdfUrl(null); setJdName(''); }} className="mt-2 text-xs font-semibold text-rose-500 hover:underline">
+                Remove PDF
+              </button>
+            )}
           </Panel>
         </div>
 
@@ -233,19 +293,31 @@ const CreateJob = () => {
             </div>
           </Panel>
 
-          <div className="space-y-2">
-            <button type="submit" disabled={submitting !== null} className={`${buttonStyles.primary} w-full py-3`}>
-              {submitting === 'Open' ? <Spinner size={18} /> : 'Publish job'}
-            </button>
-            <button type="button" onClick={() => submit('Draft')} disabled={submitting !== null} className={`${buttonStyles.secondary} w-full`}>
-              {submitting === 'Draft' ? <Spinner size={18} /> : 'Save as draft'}
-            </button>
-            <p className="text-xs text-center text-(--text-muted)">Drafts stay private until you open them from the Jobs page.</p>
-          </div>
+          {editing ? (
+            <div className="space-y-2">
+              <button type="submit" disabled={submitting !== null} className={`${buttonStyles.primary} w-full py-3`}>
+                {submitting === 'Save' ? <Spinner size={18} /> : 'Save changes'}
+              </button>
+              <button type="button" onClick={() => navigate('/dashboard/jobs')} disabled={submitting !== null} className={`${buttonStyles.secondary} w-full`}>
+                Cancel
+              </button>
+              <p className="text-xs text-center text-(--text-muted)">Changes show on your careers page straight away. Open or close the job from the Jobs page.</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <button type="submit" disabled={submitting !== null} className={`${buttonStyles.primary} w-full py-3`}>
+                {submitting === 'Open' ? <Spinner size={18} /> : 'Publish job'}
+              </button>
+              <button type="button" onClick={() => submit('Draft')} disabled={submitting !== null} className={`${buttonStyles.secondary} w-full`}>
+                {submitting === 'Draft' ? <Spinner size={18} /> : 'Save as draft'}
+              </button>
+              <p className="text-xs text-center text-(--text-muted)">Drafts stay private until you open them from the Jobs page.</p>
+            </div>
+          )}
         </aside>
       </form>
     </div>
   );
-};
+}
 
 export default CreateJob;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Plus, Users, Search, Briefcase } from 'lucide-react';
+import { Plus, Users, Search, Briefcase, Pencil } from 'lucide-react';
 import { Spinner } from '../../components/ui/kit';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
@@ -16,7 +16,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const JobManagement = () => {
-  const { activeOrganization } = useAuthStore();
+  const { activeOrganization, isOrgAdmin } = useAuthStore();
   const orgId = activeOrganization?.id;
   const { data, loading, setData } = useApiData<Job[]>(orgId ? `/api/recruiter/jobs?organization_id=${orgId}` : null);
   const jobs = useMemo(() => data ?? [], [data]);
@@ -126,6 +126,11 @@ const JobManagement = () => {
                             <Link to={`/dashboard/jobs/${job.id}/applicants`} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold hover:bg-(--accent-primary)/10">
                               <Users className="w-4 h-4" /> Applicants
                             </Link>
+                            {isOrgAdmin && (
+                              <Link to={`/dashboard/jobs/${job.id}/edit`} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-(--text-primary) hover:bg-(--bg-secondary)">
+                                <Pencil className="w-4 h-4" /> Edit
+                              </Link>
+                            )}
                             {job.status === 'Open' ? (
                               <button onClick={() => setStatus(job, 'Closed')} className="px-3 py-1.5 rounded-lg font-semibold text-amber-500 hover:bg-amber-500/10">Close</button>
                             ) : (
