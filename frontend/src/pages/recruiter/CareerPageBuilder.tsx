@@ -181,7 +181,7 @@ function Builder({ orgId, orgName, initial, jobs }: { orgId: number; orgName: st
                 <h2 className="mt-8 text-2xl sm:text-3xl font-extrabold leading-tight">{form.title || `Careers at ${orgName}`}</h2>
                 <p className="mt-2 text-sm opacity-90">{jobs.length} open {jobs.length === 1 ? 'role' : 'roles'}</p>
               </div>
-              <div className="px-5 -mt-10 pb-6 space-y-4">
+              <div className="relative z-10 px-5 -mt-10 pb-6 space-y-4">
                 <div className="rounded-xl bg-(--bg-card) border border-(--border-color) p-5 shadow-(--shadow-sm)">
                   <p className="font-semibold text-(--text-primary) mb-1.5">About {orgName}</p>
                   <p className="text-sm text-(--text-secondary) whitespace-pre-wrap">{form.description || 'Your company description will appear here.'}</p>

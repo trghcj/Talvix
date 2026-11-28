@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
@@ -433,7 +434,9 @@ function ApplicantDrawer({ app, onClose, onMove, onDelete, onChanged }: {
   const avg = (key: 'communication_score' | 'technical_score' | 'culture_score') =>
     scorecards.length ? (scorecards.reduce((sum, s) => sum + s[key], 0) / scorecards.length).toFixed(1) : null;
 
-  return (
+  // Portal to <body>: inside the page, the animated wrapper's stacking context put
+  // the dashboard's top bar over the drawer header.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Applicant details">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full max-w-lg h-full flex flex-col bg-(--bg-surface) border-l border-(--border-color) shadow-2xl animate-slide-in-right">
@@ -577,7 +580,8 @@ function ApplicantDrawer({ app, onClose, onMove, onDelete, onChanged }: {
           </DrawerSection>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

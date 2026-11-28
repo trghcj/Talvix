@@ -4,15 +4,17 @@ from app.api import auth, candidate, recruiter, jobs, applications, organization
 import logging
 import subprocess
 import cloudinary
+import cloudinary.api
 import cloudinary.uploader
 from contextlib import asynccontextmanager
 from app.core.config import settings
 from app.core.rate_limit import RULES, RateLimiter
 
+# strip(): a stray space or newline pasted into a dashboard env var breaks the signature.
 cloudinary.config(
-    cloud_name=settings.CLOUDINARY_CLOUD_NAME,
-    api_key=settings.CLOUDINARY_API_KEY,
-    api_secret=settings.CLOUDINARY_API_SECRET,
+    cloud_name=settings.CLOUDINARY_CLOUD_NAME.strip(),
+    api_key=settings.CLOUDINARY_API_KEY.strip(),
+    api_secret=settings.CLOUDINARY_API_SECRET.strip(),
     secure=True
 )
 
@@ -23,25 +25,20 @@ async def lifespan(app: FastAPI):
         subprocess.run(["alembic", "upgrade", "head"], check=True)
         print("Database migrations applied successfully!")
 
-        print("Running data migration to fix localhost URLs...")
+        # Files from the old on-disk storage (/public/...) no longer exist; clear those
+        # links so the UI asks for a fresh upload instead of linking to a 404.
+        from sqlalchemy import or_
         from app.db.database import SessionLocal
         from app.db.models import Candidate, Application
         db = SessionLocal()
         try:
-            candidates = db.query(Candidate).all()
-            for c in candidates:
-                if c.resume_url and "localhost:8001" in c.resume_url:
-                    c.resume_url = c.resume_url.replace("http://localhost:8001", "https://talvix-api.onrender.com")
-                if c.profile_picture_url and "localhost:8001" in c.profile_picture_url:
-                    c.profile_picture_url = c.profile_picture_url.replace("http://localhost:8001", "https://talvix-api.onrender.com")
-
-            apps = db.query(Application).all()
-            for a in apps:
-                if a.resume_snapshot_url and "localhost:8001" in a.resume_snapshot_url:
-                    a.resume_snapshot_url = a.resume_snapshot_url.replace("http://localhost:8001", "https://talvix-api.onrender.com")
-
+            def dead(col):
+                return or_(col.like("%/public/%"), col.like("%localhost%"))
+            cleared = db.query(Candidate).filter(dead(Candidate.resume_url)).update({Candidate.resume_url: None}, synchronize_session=False)
+            cleared += db.query(Candidate).filter(dead(Candidate.profile_picture_url)).update({Candidate.profile_picture_url: None}, synchronize_session=False)
+            cleared += db.query(Application).filter(dead(Application.resume_snapshot_url)).update({Application.resume_snapshot_url: None}, synchronize_session=False)
             db.commit()
-            print("Data migration completed.")
+            print(f"Cleared {cleared} links to removed local files.")
         finally:
             db.close()
 
@@ -100,6 +97,18 @@ app.include_router(admin.router, prefix="/api")
 app.include_router(superadmin.router, prefix="/api")
 app.include_router(public.router, prefix="/api")
 
-@app.get("/")
+@app.get("/api/health/storage")
+def storage_health():
+    """Checks the Cloudinary credentials without exposing them."""
+    if not all((settings.CLOUDINARY_CLOUD_NAME, settings.CLOUDINARY_API_KEY, settings.CLOUDINARY_API_SECRET)):
+        return {"cloudinary": "error", "reason": "missing credentials"}
+    try:
+        cloudinary.api.ping()
+        return {"cloudinary": "ok"}
+    except Exception as exc:
+        return {"cloudinary": "error", "reason": type(exc).__name__}
+
+
+@app.api_route("/", methods=["GET", "HEAD"])
 def root():
     return {"message": "Talvix API Running"}
