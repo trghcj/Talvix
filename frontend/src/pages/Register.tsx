@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card } from '../components/ui/Card';
+import { useRedirectAfterAuth } from '../utils/redirect';
 import './Auth.css';
 
 export const Register = () => {
@@ -16,6 +17,8 @@ export const Register = () => {
   
   const { register, loginWithGoogle, error, clearError } = useAuthStore();
   const navigate = useNavigate();
+  const redirectTo = useRedirectAfterAuth();
+  const location = useLocation();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,7 +33,7 @@ export const Register = () => {
     setIsLoading(true);
     try {
       await register(email, password, fullName);
-      navigate('/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       // Error handled by store
     } finally {
@@ -41,7 +44,7 @@ export const Register = () => {
   const handleGoogleSignUp = async () => {
     try {
       await loginWithGoogle();
-      navigate('/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       // Error handled by store
     }
@@ -133,7 +136,7 @@ export const Register = () => {
         </Button>
 
         <p className="auth-footer">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account? <Link to="/login" state={location.state}>Sign in</Link>
         </p>
       </Card>
     </div>

@@ -30,9 +30,14 @@ export const CandidateProfileView = () => {
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
-    if (file.type !== 'application/pdf') {
+
+    e.target.value = '';
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
       alert('Only PDF files are allowed');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Resumes must be under 5 MB');
       return;
     }
 
@@ -42,14 +47,12 @@ export const CandidateProfileView = () => {
 
     try {
       // The backend will now parse the resume and update the profile!
-      const res = await apiClient.post('/api/candidate/resume', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await apiClient.post('/api/candidate/resume', formData);
       // The response is the newly updated profile with parsed data
       setProfile(res.data);
       alert('Resume parsed successfully! Your profile has been updated.');
-    } catch {
-      alert('Failed to upload and parse resume.');
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || 'Failed to upload and parse resume.');
     } finally {
       setUploading(false);
     }
@@ -78,7 +81,7 @@ export const CandidateProfileView = () => {
                 Verified
               </span>
             </div>
-            
+
             <div className="profile-info-section">
               <div className="avatar-wrapper" style={{ overflow: 'hidden', borderRadius: '50%' }}>
                 {profile?.profile_picture_url ? (
@@ -87,7 +90,7 @@ export const CandidateProfileView = () => {
                   <div className="avatar-image">{user?.displayName?.charAt(0).toUpperCase() || user?.email?.charAt(0).toUpperCase()}</div>
                 )}
               </div>
-              
+
               <div className="profile-header-text">
                 <h2>{user?.displayName || user?.email?.split('@')[0]}</h2>
                 <span className="role-badge">Candidate</span>
@@ -124,11 +127,11 @@ export const CandidateProfileView = () => {
                   </Button>
                 </div>
               )}
-              
+
               <div style={{ marginTop: profile?.resume_url ? '0.5rem' : '1.5rem' }}>
-                <input 
-                  type="file" 
-                  accept=".pdf" 
+                <input
+                  type="file"
+                  accept=".pdf"
                   onChange={handleResumeUpload}
                   style={{ display: 'none' }}
                   id="profile-resume-upload"
@@ -145,7 +148,7 @@ export const CandidateProfileView = () => {
 
         {/* RIGHT COLUMN: Detailed Info */}
         <div className="profile-main">
-          
+
           <Card className="about-card">
             <h3 className="section-title">Professional Experience</h3>
             {(() => {

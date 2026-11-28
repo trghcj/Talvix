@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { apiClient } from '../../services/api';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { safeUrl } from '../../utils/safeUrl';
 
 type ApplicationType = Record<string, any>;
 
@@ -31,8 +32,8 @@ const MyApplications = () => {
       await apiClient.post(`/api/applications/${appId}/accept-offer`);
       toast.success("Offer Accepted! Congratulations!");
       fetchApplications();
-    } catch {
-      toast.error("Failed to accept offer");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to accept offer");
     }
   };
 
@@ -58,17 +59,21 @@ const MyApplications = () => {
                 <div>
                   <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'var(--text-primary)', marginBottom: '8px' }}>
                     {app.job?.title} at{' '}
-                    <a href={app.job?.organization?.career_page?.website_url || '#'} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">
-                      {app.job?.organization?.name}
-                    </a>
+                    {safeUrl(app.job?.organization?.website_url) ? (
+                      <a href={safeUrl(app.job?.organization?.website_url)} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                        {app.job?.organization?.name}
+                      </a>
+                    ) : (
+                      app.job?.organization?.name
+                    )}
                   </h3>
                   <p style={{ color: 'var(--text-secondary)', marginBottom: '8px' }}>Applied on {new Date(app.applied_at).toLocaleDateString()}</p>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '4px' }}>Current Status</p>
-                  <span style={{ 
-                    padding: '6px 12px', 
-                    borderRadius: '4px', 
+                  <span style={{
+                    padding: '6px 12px',
+                    borderRadius: '4px',
                     fontSize: '0.9rem',
                     fontWeight: 'bold',
                     border: '1px solid var(--border-color)',
@@ -79,7 +84,7 @@ const MyApplications = () => {
                   </span>
                 </div>
               </div>
-              
+
               {app.interview && (
                 <div style={{ background: 'var(--bg-secondary)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
                   <h4 style={{ color: 'var(--text-primary)', fontWeight: 'bold', marginBottom: '12px' }}>📅 Interview Scheduled</h4>
@@ -140,15 +145,15 @@ const MyApplications = () => {
                     <p style={{ color: '#a7f3d0', fontSize: '0.9rem' }}>Please review your offer letter and accept it to proceed.</p>
                   </div>
                   <div style={{ display: 'flex', gap: '12px' }}>
-                    <a 
-                      href={app.offer_letter_url} 
-                      target="_blank" 
-                      rel="noopener noreferrer" 
+                    <a
+                      href={app.offer_letter_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #34d399', color: '#34d399', borderRadius: '6px', textDecoration: 'none', fontWeight: 'bold', fontSize: '14px' }}
                     >
                       View PDF
                     </a>
-                    <button 
+                    <button
                       onClick={() => handleAcceptOffer(app.id)}
                       style={{ padding: '8px 16px', background: '#34d399', color: '#064e3b', borderRadius: '6px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}
                     >

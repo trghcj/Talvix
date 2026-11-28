@@ -3,9 +3,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Talvix"
     DATABASE_URL: str = "sqlite:///./talvix.db" # Default to SQLite for local development, can be overridden by .env
-    SECRET_KEY: str = "supersecretkey" # Change in production
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    # Comma-separated list of extra allowed frontend origins (e.g. Vercel preview URLs)
+    EXTRA_CORS_ORIGINS: str = ""
 
     # Cloudinary Config
     CLOUDINARY_CLOUD_NAME: str = ""

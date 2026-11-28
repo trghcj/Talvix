@@ -1,4 +1,16 @@
+import re
+
 from app.db.models import Candidate, Job
+
+
+def _normalize_skill(skill: str) -> str:
+    # "Node.js", "NodeJS" and "node js" all become "nodejs"; keep + and # for C++ / C#.
+    return re.sub(r"[^a-z0-9+#]", "", skill.lower())
+
+
+def _skill_set(skills: str) -> set:
+    return {_normalize_skill(s) for s in re.split(r"[,;\n|]", skills) if _normalize_skill(s)}
+
 
 def calculate_candidate_score(candidate: Candidate, job: Job) -> int:
     score = 0
@@ -13,13 +25,13 @@ def calculate_candidate_score(candidate: Candidate, job: Job) -> int:
         score += 5
     if candidate.experience:
         score += 5
-        
+
     # 2. Skills Match (40 points max)
     if job.skills_required and candidate.skills:
-        job_skills = [s.strip().lower() for s in job.skills_required.split(",")]
-        cand_skills = [s.strip().lower() for s in candidate.skills.split(",")]
-        
-        matches = len(set(job_skills) & set(cand_skills))
+        job_skills = _skill_set(job.skills_required)
+        cand_skills = _skill_set(candidate.skills)
+
+        matches = len(job_skills & cand_skills)
         total_required = len(job_skills)
         if total_required > 0:
             skills_score = int((matches / total_required) * 40)

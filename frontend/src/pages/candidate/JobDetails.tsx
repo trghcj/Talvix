@@ -1,24 +1,30 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import DOMPurify from 'dompurify';
-import { apiClient } from '../../services/api';
 import toast from 'react-hot-toast';
+import { ArrowLeft, Briefcase, Building, Clock, FileText, Globe, MapPin, Users, Wallet, GraduationCap } from 'lucide-react';
+import { apiClient } from '../../services/api';
+import { formatSalary, isPastDeadline, safeUrl } from '../../utils/safeUrl';
 
 interface JobData {
   title: string;
-  department: string;
+  department?: string;
   location?: string;
-  employment_type: string;
-  work_mode: string;
+  employment_type?: string;
+  work_mode?: string;
   experience_required?: string;
+  job_level?: string;
   salary_min?: number;
   salary_max?: number;
   currency?: string;
+  openings?: number;
+  skills_required?: string;
   description: string;
   application_deadline?: string;
   jd_pdf_url?: string;
   job_category?: string;
   status: string;
+  organization?: { name: string; logo_url?: string; website_url?: string };
 }
 
 const JobDetails = () => {
@@ -34,7 +40,6 @@ const JobDetails = () => {
         const response = await apiClient.get(`/api/jobs/${jobId}`);
         setJob(response.data);
       } catch (error) {
-        toast.error("Failed to load job details");
         console.error(error);
       } finally {
         setLoading(false);
@@ -46,110 +51,143 @@ const JobDetails = () => {
   const handleApply = async () => {
     try {
       setApplying(true);
-      await apiClient.post('/api/applications', { job_id: parseInt(jobId!) });
-      toast.success("Successfully applied!");
+      await apiClient.post('/api/applications', { job_id: Number(jobId) });
+      toast.success('Application sent! Good luck.');
       navigate('/dashboard/candidate/applications');
     } catch (err: unknown) {
-      const error = err as Record<string, unknown>;
-      if ((error?.response as Record<string, unknown>)?.status === 400) {
-        toast.error(((error?.response as Record<string, unknown>)?.data as Record<string, unknown>)?.detail as string || "You have already applied to this job.");
-      } else {
-        toast.error("Failed to apply. Please complete your profile first.");
-      }
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      toast.error(typeof detail === 'string' ? detail : 'Failed to apply. Please complete your profile first.');
     } finally {
       setApplying(false);
     }
   };
 
-  if (loading) return <div className="p-6 text-gray-500">Loading...</div>;
-  if (!job) return <div className="p-6 text-gray-500">Job not found.</div>;
+  if (loading) {
+    return <div className="max-w-5xl mx-auto h-96 rounded-2xl bg-(--bg-card) border border-(--border-color) animate-pulse" />;
+  }
 
-  const isClosed = job.status === 'Closed' || (job.application_deadline ? new Date(job.application_deadline) < new Date() : false);
+  if (!job) {
+    return (
+      <div className="max-w-xl mx-auto glass-card p-10 text-center">
+        <p className="font-semibold text-(--text-primary)">This job is no longer available</p>
+        <p className="text-sm text-(--text-secondary) mt-1">It may have been filled or taken down.</p>
+        <Link to="/dashboard/candidate/jobs" className="inline-block mt-4 font-semibold">Browse other jobs</Link>
+      </div>
+    );
+  }
+
+  const isClosed = job.status === 'Closed' || isPastDeadline(job.application_deadline);
+  const salary = formatSalary(job.salary_min, job.salary_max, job.currency);
+  const website = safeUrl(job.organization?.website_url);
+  const jdPdf = safeUrl(job.jd_pdf_url);
+  const skills = (job.skills_required || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+  const facts = [
+    { icon: Briefcase, label: 'Job type', value: job.employment_type },
+    { icon: MapPin, label: 'Work mode', value: job.work_mode },
+    { icon: GraduationCap, label: 'Experience', value: job.experience_required || job.job_level },
+    { icon: Wallet, label: 'Salary / stipend', value: salary || 'Not disclosed' },
+    { icon: Users, label: 'Openings', value: job.openings ? String(job.openings) : undefined },
+  ].filter((f) => f.value);
+
+  const applyButton = (
+    <button
+      onClick={handleApply}
+      disabled={applying || isClosed}
+      className="w-full px-6 py-3 rounded-xl font-bold text-white bg-(--accent-primary) hover:bg-(--accent-hover) shadow-lg shadow-(--accent-glow) transition disabled:bg-(--bg-secondary) disabled:text-(--text-muted) disabled:shadow-none disabled:cursor-not-allowed"
+    >
+      {isClosed ? 'Applications closed' : applying ? 'Applying…' : 'Apply now'}
+    </button>
+  );
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <Link to="/dashboard/candidate/jobs" style={{ color: 'var(--text-secondary)', textDecoration: 'none', marginBottom: '16px', display: 'inline-block' }}>&larr; Back to Jobs</Link>
-      
-      <div style={{ background: 'var(--bg-card)', padding: '32px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
-          <div>
-            <h1 className="text-3xl font-bold" style={{ color: 'var(--text-primary)', marginBottom: '8px' }}>
-              {job.title}
-              {job.job_category && (
-                <span style={{ 
-                  marginLeft: '12px',
-                  background: job.job_category === 'Tech' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(168, 85, 247, 0.2)',
-                  color: job.job_category === 'Tech' ? '#60a5fa' : '#c084fc',
-                  padding: '4px 8px', borderRadius: '4px', fontSize: '0.9rem', fontWeight: 'bold', verticalAlign: 'middle'
-                }}>
-                  {job.job_category}
-                </span>
-              )}
-              {isClosed && <span style={{ marginLeft: '12px', background: 'rgba(239, 68, 68, 0.2)', color: '#ef4444', padding: '4px 8px', borderRadius: '4px', fontSize: '0.9rem', fontWeight: 'bold', verticalAlign: 'middle' }}>Closed</span>}
-            </h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1.1rem', marginBottom: '8px' }}>{job.department} • {job.location || 'Remote'}</p>
-            {job.application_deadline && !isClosed && (
-              <p style={{ color: '#eab308', fontSize: '0.9rem', background: 'rgba(234, 179, 8, 0.1)', display: 'inline-block', padding: '4px 8px', borderRadius: '4px' }}>
-                <strong>Deadline:</strong> {new Date(job.application_deadline).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+    <div className="max-w-5xl mx-auto animate-fade-in">
+      <Link to="/dashboard/candidate/jobs" className="inline-flex items-center gap-1.5 text-sm font-medium !text-(--text-secondary) hover:!text-(--text-primary) mb-4">
+        <ArrowLeft className="w-4 h-4" /> Back to jobs
+      </Link>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6">
+          {/* Header */}
+          <section className="glass-card p-6 sm:p-8">
+            <div className="flex items-start gap-4">
+              <div className="w-14 h-14 rounded-xl bg-(--bg-secondary) flex items-center justify-center shrink-0 overflow-hidden">
+                {safeUrl(job.organization?.logo_url) ? (
+                  <img src={safeUrl(job.organization?.logo_url)} alt="" className="w-full h-full object-contain bg-white p-1" />
+                ) : (
+                  <span className="text-xl font-bold text-(--accent-primary)">{job.organization?.name?.[0] || '?'}</span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) leading-tight">{job.title}</h1>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-(--text-secondary)">
+                  {job.organization?.name && (
+                    website ? (
+                      <a href={website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium">
+                        {job.organization.name} <Globe className="w-3.5 h-3.5" />
+                      </a>
+                    ) : <span className="font-medium">{job.organization.name}</span>
+                  )}
+                  {job.department && <span className="inline-flex items-center gap-1"><Building className="w-4 h-4" />{job.department}</span>}
+                  <span className="inline-flex items-center gap-1"><MapPin className="w-4 h-4" />{job.location || 'Remote'}</span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {job.job_category && <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-(--accent-primary)/15 text-(--accent-primary)">{job.job_category}</span>}
+                  {isClosed && <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-(--error)/15 text-(--error)">Closed</span>}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Description */}
+          <section className="glass-card p-6 sm:p-8">
+            <h2 className="text-xl font-bold text-(--text-primary) mb-4">About the role</h2>
+            <div
+              className="job-description text-(--text-secondary) leading-relaxed"
+              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(job.description) }}
+            />
+            {skills.length > 0 && (
+              <>
+                <h3 className="text-lg font-semibold text-(--text-primary) mt-8 mb-3">Skills we're looking for</h3>
+                <div className="flex flex-wrap gap-2">
+                  {skills.map((skill) => (
+                    <span key={skill} className="px-3 py-1 rounded-full text-sm font-medium bg-(--bg-secondary) text-(--text-primary) border border-(--border-color)">{skill}</span>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+
+        {/* Sidebar */}
+        <aside className="space-y-4 lg:sticky lg:top-6 self-start">
+          <section className="glass-card p-6 space-y-5">
+            {applyButton}
+            {job.application_deadline && (
+              <p className={`flex items-center gap-2 text-sm font-medium ${isClosed ? 'text-(--error)' : 'text-amber-500'}`}>
+                <Clock className="w-4 h-4" />
+                {isClosed ? 'Closed on ' : 'Apply by '}
+                {new Date(job.application_deadline).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
               </p>
             )}
-            {isClosed && job.application_deadline && (
-              <p style={{ color: '#ef4444', fontSize: '0.9rem' }}>
-                Deadline passed: {new Date(job.application_deadline).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-              </p>
+            <dl className="space-y-4 pt-1">
+              {facts.map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-start gap-3">
+                  <Icon className="w-5 h-5 mt-0.5 text-(--text-muted) shrink-0" />
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-(--text-muted)">{label}</dt>
+                    <dd className="font-semibold text-(--text-primary)">{value}</dd>
+                  </div>
+                </div>
+              ))}
+            </dl>
+            {jdPdf && (
+              <a href={jdPdf} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl border border-(--border-color) bg-(--bg-surface) !text-(--text-primary) font-semibold hover:bg-(--bg-secondary) transition">
+                <FileText className="w-4 h-4" /> Full job description (PDF)
+              </a>
             )}
-          </div>
-          <button 
-            onClick={handleApply} 
-            disabled={applying || isClosed}
-            style={{ padding: '12px 32px', background: (applying || isClosed) ? '#4b5563' : '#6366f1', color: 'var(--text-primary)', border: 'none', borderRadius: '8px', cursor: (applying || isClosed) ? 'not-allowed' : 'pointer', fontWeight: 'bold', fontSize: '1.1rem' }}
-          >
-            {isClosed ? 'Applications Closed' : applying ? 'Applying...' : 'Apply Now'}
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', gap: '16px', marginBottom: '32px', flexWrap: 'wrap' }}>
-          <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '4px' }}>Employment Type</p>
-            <p style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{job.employment_type}</p>
-          </div>
-          <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '4px' }}>Work Mode</p>
-            <p style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{job.work_mode}</p>
-          </div>
-          <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '4px' }}>Experience</p>
-            <p style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{job.experience_required || 'Not Specified'}</p>
-          </div>
-          <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '4px' }}>Salary / Stipend</p>
-            <p style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>
-              {job.salary_min && job.salary_max ? `${job.currency === 'INR' ? '₹' : '$'}${job.salary_min.toLocaleString()} - ${job.currency === 'INR' ? '₹' : '$'}${job.salary_max.toLocaleString()}` : 'Not Disclosed'}
-            </p>
-          </div>
-        </div>
-
-        {job.jd_pdf_url && (
-          <div style={{ marginBottom: '24px' }}>
-            <a 
-              href={job.jd_pdf_url} 
-              target="_blank" 
-              rel="noopener noreferrer"
-              style={{ display: 'inline-block', padding: '10px 20px', background: '#374151', color: 'var(--text-primary)', borderRadius: '8px', textDecoration: 'none', fontWeight: 'bold', fontSize: '0.9rem' }}
-            >
-              📄 View Job Description (PDF)
-            </a>
-          </div>
-        )}
-
-        <div>
-          <h2 style={{ color: 'var(--text-primary)', fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '16px', borderBottom: '1px solid #333', paddingBottom: '8px' }}>Job Description</h2>
-          <div 
-            style={{ color: '#ccc', lineHeight: '1.6' }} 
-            className="prose prose-invert max-w-none"
-            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(job.description) }} 
-          />
-        </div>
+          </section>
+        </aside>
       </div>
     </div>
   );

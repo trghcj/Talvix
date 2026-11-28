@@ -30,7 +30,7 @@ def create_organization(
     )
     db.add(member)
     db.commit()
-    
+
     return new_org
 
 from pydantic import BaseModel
@@ -43,8 +43,9 @@ def join_organization(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    org = db.query(Organization).filter(Organization.invite_code == req.invite_code).first()
-    if not org or not req.invite_code:
+    code = req.invite_code.strip().upper()
+    org = db.query(Organization).filter(Organization.invite_code == code).first() if code else None
+    if not org:
         raise HTTPException(status_code=404, detail="Invalid invite code")
 
     # Check if already a member
@@ -59,7 +60,7 @@ def join_organization(
     member = OrganizationMember(
         organization_id=org.id,
         user_id=current_user.id,
-        role="member"
+        role="recruiter"
     )
     db.add(member)
     db.commit()
@@ -91,14 +92,14 @@ def update_organization(
     ).first()
     if not member:
         raise HTTPException(status_code=403, detail="Must be an owner to update organization settings")
-        
+
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
-        
+
     for key, value in org_update.model_dump(exclude_unset=True).items():
         setattr(org, key, value)
-        
+
     db.commit()
     db.refresh(org)
     return org
@@ -117,17 +118,20 @@ def delete_organization(
     ).first()
     if not member:
         raise HTTPException(status_code=403, detail="Must be an owner to delete organization")
-        
+
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
-        
+
     db.delete(org)
     db.commit()
     return {"message": "Organization deleted successfully"}
 
-import random
+import secrets
 import string
+
+INVITE_CODE_ALPHABET = string.ascii_uppercase + string.digits
+INVITE_CODE_LENGTH = 10
 
 @router.post("/{org_id}/generate-invite", response_model=OrganizationResponse)
 def generate_invite_code(
@@ -148,9 +152,9 @@ def generate_invite_code(
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
 
-    # Generate a random 5-character alphanumeric string
+    # Cryptographically random, long enough that codes can't be guessed
     while True:
-        code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=5))
+        code = ''.join(secrets.choice(INVITE_CODE_ALPHABET) for _ in range(INVITE_CODE_LENGTH))
         exists = db.query(Organization).filter(Organization.invite_code == code).first()
         if not exists:
             org.invite_code = code
@@ -170,23 +174,23 @@ def get_organization_metrics(
         OrganizationMember.user_id == current_user.id,
         OrganizationMember.organization_id == org_id
     ).first()
-    
+
     if not member:
         raise HTTPException(status_code=403, detail="Not authorized for this organization")
 
     # Metrics queries
     total_jobs = db.query(func.count(Job.id)).filter(Job.organization_id == org_id).scalar() or 0
-    
+
     # We join Application with Job to only count applications for this org's jobs
     total_applications = db.query(func.count(Application.id)).join(Job).filter(Job.organization_id == org_id).scalar() or 0
-    
+
     # Applications by status
     status_counts = db.query(
         Application.status, func.count(Application.id)
     ).join(Job).filter(Job.organization_id == org_id).group_by(Application.status).all()
-    
+
     status_breakdown = {status.value: count for status, count in status_counts}
-    
+
     # Total Interviews Scheduled
     total_interviews = db.query(func.count(Interview.id)).join(Application).join(Job).filter(Job.organization_id == org_id).scalar() or 0
 
@@ -213,12 +217,12 @@ def get_career_page(
     ).first()
     if not member:
         raise HTTPException(status_code=403, detail="Not authorized for this organization")
-        
+
     page = db.query(CareerPage).filter(CareerPage.organization_id == org_id).first()
     if not page:
         # Create a default one
         org = db.query(Organization).filter(Organization.id == org_id).first()
-        slug = "".join(e for e in org.name.lower() if e.isalnum())
+        slug = "".join(e for e in org.name.lower() if e.isascii() and e.isalnum()) or "company"
         page = CareerPage(
             organization_id=org_id,
             slug=f"{slug}-{org_id}",
@@ -229,7 +233,7 @@ def get_career_page(
         db.add(page)
         db.commit()
         db.refresh(page)
-        
+
     return page
 
 @router.put("/{org_id}/career-page", response_model=CareerPageResponse)
@@ -246,19 +250,19 @@ def update_career_page(
     ).first()
     if not member:
         raise HTTPException(status_code=403, detail="Not authorized for this organization")
-        
+
     page = db.query(CareerPage).filter(CareerPage.organization_id == org_id).first()
     if not page:
         raise HTTPException(status_code=404, detail="Career page not found")
-        
+
     # Check if new slug is taken
     existing_slug = db.query(CareerPage).filter(CareerPage.slug == page_update.slug, CareerPage.id != page.id).first()
     if existing_slug:
         raise HTTPException(status_code=400, detail="Slug already taken")
-        
+
     for key, value in page_update.model_dump().items():
         setattr(page, key, value)
-        
+
     db.commit()
     db.refresh(page)
     return page
