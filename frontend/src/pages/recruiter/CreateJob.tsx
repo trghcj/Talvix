@@ -46,6 +46,11 @@ function Field({ label, hint, children, className }: { label: string; hint?: str
   );
 }
 
+const hasVisibleText = (html: string) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return !!doc.body.textContent?.trim();
+};
+
 const CreateJob = () => {
   const { activeOrganization } = useAuthStore();
   const navigate = useNavigate();
@@ -84,7 +89,7 @@ const CreateJob = () => {
     const min = form.salary_min ? Number(form.salary_min) : null;
     const max = form.salary_max ? Number(form.salary_max) : null;
     if (!form.title.trim()) return void toast.error('Add a job title');
-    if (!description.replace(/<[^>]*>/g, '').trim()) return void toast.error('Add a job description');
+    if (!hasVisibleText(description)) return void toast.error('Add a job description');
     if (min !== null && max !== null && min > max) return void toast.error('Minimum salary must be less than the maximum');
     if (form.application_deadline && new Date(form.application_deadline) < new Date()) return void toast.error('The application deadline is in the past');
 
