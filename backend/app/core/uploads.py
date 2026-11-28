@@ -7,6 +7,7 @@ up in storage paths.
 import logging
 import uuid
 
+import cloudinary.exceptions
 import cloudinary.uploader
 from fastapi import HTTPException, UploadFile
 
@@ -49,15 +50,33 @@ async def read_image(file: UploadFile, max_bytes: int = 2 * MB) -> bytes:
     return data
 
 
+def _upload(data: bytes, folder: str, resource_type: str) -> str:
+    result = cloudinary.uploader.upload(
+        data,
+        resource_type=resource_type,
+        folder=folder,
+        public_id=uuid.uuid4().hex,
+    )
+    return result["secure_url"]
+
+
 def upload_to_cloudinary(data: bytes, folder: str, resource_type: str = "auto") -> str:
     try:
-        result = cloudinary.uploader.upload(
-            data,
-            resource_type=resource_type,
-            folder=folder,
-            public_id=uuid.uuid4().hex,
-        )
+        return _upload(data, folder, resource_type)
+    except cloudinary.exceptions.BadRequest as exc:
+        # Cloudinary's image pipeline rejects some valid PDFs (e.g. ones it can't
+        # rasterise). Store those as plain files rather than failing the upload.
+        if data.startswith(b"%PDF-") and resource_type != "raw":
+            logger.warning("Cloudinary rejected PDF in %s (%s); retrying as raw", folder, exc)
+            try:
+                return _upload(data, folder, "raw")
+            except Exception:
+                logger.exception("Cloudinary raw upload to %s failed", folder)
+        else:
+            logger.warning("Cloudinary rejected upload to %s: %s", folder, exc)
+            raise HTTPException(status_code=400, detail="This file couldn't be processed. Try a different file.")
+    except cloudinary.exceptions.AuthorizationRequired:
+        logger.exception("Cloudinary credentials were rejected; check CLOUDINARY_* environment variables")
     except Exception:
         logger.exception("Cloudinary upload to %s failed", folder)
-        raise HTTPException(status_code=502, detail="File storage is unavailable, please try again")
-    return result.get("secure_url")
+    raise HTTPException(status_code=502, detail="File storage is unavailable, please try again")
