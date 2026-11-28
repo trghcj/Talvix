@@ -1,73 +1,85 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Card } from '../components/ui/Card';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { FileText, UploadCloud, Camera, CheckCircle2, Briefcase, ArrowRight, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { apiClient } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 
+const MAX_RESUME_MB = 5;
+const MAX_IMAGE_MB = 2;
+
+type Profile = { phone: string; education: string; skills: string; experience: string };
+type ApplicationSummary = {
+  id: number;
+  status: string;
+  current_stage?: string;
+  applied_at: string;
+  job?: { title?: string; organization?: { name?: string } };
+};
+
+const errorMessage = (err: unknown, fallback: string): string => {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  return typeof detail === 'string' ? detail : fallback;
+};
+
+const statusTone = (status: string) =>
+  status === 'Rejected' || status === 'Withdrawn'
+    ? 'bg-(--error)/15 text-(--error)'
+    : status === 'Hired' || status === 'Offer Extended'
+      ? 'bg-(--success)/15 text-(--success)'
+      : 'bg-(--accent-primary)/15 text-(--accent-primary)';
+
+const textareaClass = 'input-field w-full min-h-24 resize-y';
+
 export const CandidateDashboard = () => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const resumeInput = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState('');
-  
-  // Profile State
-  const [phone, setPhone] = useState('');
-  const [education, setEducation] = useState('');
-  const [skills, setSkills] = useState('');
-  const [experience, setExperience] = useState('');
+
+  const [profile, setProfile] = useState<Profile>({ phone: '', education: '', skills: '', experience: '' });
   const [resumeUrl, setResumeUrl] = useState<string | null>(null);
   const [profilePictureUrl, setProfilePictureUrl] = useState<string | null>(null);
-  const [applications, setApplications] = useState<Record<string, unknown>[]>([]);
+  const [applications, setApplications] = useState<ApplicationSummary[]>([]);
 
-  const fetchApplications = async () => {
-    try {
-      const res = await apiClient.get('/api/applications');
-      setApplications(res.data);
-    } catch (err) {
-      console.error("Failed to fetch applications", err);
-    }
-  };
-
-  const fetchProfile = async () => {
-    try {
-      const res = await apiClient.get('/api/candidate/profile');
-      const data = res.data;
-      setPhone(data.phone || '');
-      setEducation(data.education || '');
-      setSkills(data.skills || '');
-      setExperience(data.experience || '');
-      setResumeUrl(data.resume_url || null);
-      setProfilePictureUrl(data.profile_picture_url || null);
-    } catch (err) {
-      console.error("Failed to fetch profile", err);
-    } finally {
-      setLoading(false);
-    }
+  const applyProfile = (data: Partial<Profile> & { resume_url?: string; profile_picture_url?: string }) => {
+    setProfile({
+      phone: data.phone || '',
+      education: data.education || '',
+      skills: data.skills || '',
+      experience: data.experience || '',
+    });
+    setResumeUrl(data.resume_url || null);
+    setProfilePictureUrl(data.profile_picture_url || null);
   };
 
   useEffect(() => {
-    fetchProfile();
-    fetchApplications();
+    Promise.all([
+      apiClient.get('/api/candidate/profile').then((res) => applyProfile(res.data)),
+      apiClient.get('/api/applications').then((res) => setApplications(res.data)),
+    ])
+      .catch((err) => {
+        console.error('Failed to load dashboard', err);
+        toast.error('Could not load your profile. Please refresh.');
+      })
+      .finally(() => setLoading(false));
   }, []);
+
+  const update = (field: keyof Profile) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setProfile((prev) => ({ ...prev, [field]: e.target.value }));
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setMessage('');
     try {
-      await apiClient.put('/api/candidate/profile', {
-        phone,
-        education,
-        skills,
-        experience
-      });
-      setMessage('Profile updated successfully!');
-    } catch {
-      setMessage('Failed to update profile.');
+      await apiClient.put('/api/candidate/profile', profile);
+      toast.success('Profile saved');
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to update profile.'));
     } finally {
       setSaving(false);
     }
@@ -75,187 +87,198 @@ export const CandidateDashboard = () => {
 
   const handleProfilePictureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    
-    if (!file.type.startsWith('image/')) {
-      alert('Only image files are allowed');
-      return;
-    }
+    if (!file.type.startsWith('image/')) return void toast.error('Please choose an image file.');
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) return void toast.error(`Images must be under ${MAX_IMAGE_MB} MB.`);
 
     const formData = new FormData();
     formData.append('file', file);
-
     try {
-      const res = await apiClient.post('/api/candidate/profile-picture', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await apiClient.post('/api/candidate/profile-picture', formData);
       setProfilePictureUrl(res.data.profile_picture_url);
-      setMessage('Profile picture updated successfully!');
-    } catch {
-      setMessage('Failed to upload profile picture.');
+      toast.success('Profile picture updated');
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to upload profile picture.'));
     }
   };
 
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    
-    if (file.type !== 'application/pdf') {
-      alert('Only PDF files are allowed');
-      return;
-    }
+    if (!file.name.toLowerCase().endsWith('.pdf')) return void toast.error('Please upload your resume as a PDF.');
+    if (file.size > MAX_RESUME_MB * 1024 * 1024) return void toast.error(`Resumes must be under ${MAX_RESUME_MB} MB.`);
 
     setUploading(true);
     const formData = new FormData();
     formData.append('file', file);
-
     try {
-      const res = await apiClient.post('/api/candidate/resume', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      setResumeUrl(res.data.resume_url);
-      setMessage('Resume uploaded successfully!');
-    } catch {
-      setMessage('Failed to upload resume.');
+      const res = await apiClient.post('/api/candidate/resume', formData);
+      // The server parsed the resume and filled in the profile; show what it found.
+      applyProfile(res.data);
+      toast.success('Resume uploaded — we filled in your profile from it. Review and save any changes.');
+    } catch (err) {
+      toast.error(errorMessage(err, 'Failed to upload resume.'));
     } finally {
       setUploading(false);
     }
   };
 
-  if (loading) return <div>Loading profile...</div>;
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <span className="loader" />
+      </div>
+    );
+  }
+
+  const displayName = user?.displayName || user?.email?.split('@')[0] || 'there';
+  const completion = [profile.phone, profile.education, profile.skills, profile.experience, resumeUrl].filter(Boolean).length * 20;
+  const skillChips = profile.skills.split(',').map((s) => s.trim()).filter(Boolean);
 
   return (
-    <div className="animate-fade-in">
-      <div style={{ marginBottom: '2rem', display: 'flex', alignItems: 'center', gap: '20px' }}>
-        <div style={{ position: 'relative', width: '80px', height: '80px', borderRadius: '50%', overflow: 'hidden', background: '#222', border: '2px solid #444', flexShrink: 0 }}>
+    <div className="animate-fade-in max-w-6xl mx-auto space-y-6">
+      {/* Header */}
+      <section className="glass-card p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+        <label className="relative w-20 h-20 rounded-full overflow-hidden bg-(--bg-secondary) border-2 border-(--border-color-light) shrink-0 cursor-pointer group" title="Change profile picture">
           {profilePictureUrl ? (
-            <img src={profilePictureUrl} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={profilePictureUrl} alt="Profile" className="w-full h-full object-cover" />
           ) : (
-            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: '24px' }}>
-              {user?.displayName?.[0] || user?.email?.[0]?.toUpperCase() || '?'}
-            </div>
+            <span className="w-full h-full flex items-center justify-center text-2xl font-bold text-(--text-secondary)">
+              {displayName[0]?.toUpperCase()}
+            </span>
           )}
-          <label htmlFor="pp-upload" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.6)', color: 'var(--text-primary)', fontSize: '10px', textAlign: 'center', cursor: 'pointer', padding: '2px 0' }}>
-            Edit
-          </label>
-          <input type="file" id="pp-upload" accept="image/*" style={{ display: 'none' }} onChange={handleProfilePictureUpload} />
-        </div>
-        <div>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: '0.25rem' }}>Candidate Dashboard</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>Welcome, {user?.displayName || user?.email}</p>
-        </div>
-      </div>
+          <span className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+            <Camera className="w-5 h-5 text-white" />
+          </span>
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={handleProfilePictureUpload} />
+        </label>
 
-      {message && (
-        <div style={{ padding: '1rem', background: 'var(--bg-glass)', borderRadius: '8px', marginBottom: '1.5rem', border: '1px solid var(--accent-primary)' }}>
-          {message}
+        <div className="flex-1 min-w-0">
+          <h1 className="text-2xl font-bold text-(--text-primary)">Welcome back, {displayName}</h1>
+          <p className="text-(--text-secondary) text-sm mt-1">
+            {completion === 100 ? 'Your profile is complete — recruiters see your full details.' : 'Complete your profile to rank higher with recruiters.'}
+          </p>
+          <div className="mt-3 flex items-center gap-3">
+            <div className="h-2 flex-1 max-w-xs rounded-full bg-(--bg-secondary) overflow-hidden">
+              <div className="h-full rounded-full bg-(--accent-primary) transition-all duration-500" style={{ width: `${completion}%` }} />
+            </div>
+            <span className="text-xs font-semibold text-(--text-secondary)">{completion}%</span>
+          </div>
         </div>
-      )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-        
-        <Card>
-          <h3 style={{ marginBottom: '1.5rem', fontWeight: 500 }}>Update Profile</h3>
-          <form onSubmit={handleSaveProfile}>
-            <Input 
-              label="Phone Number" 
-              placeholder="+1 234 567 8900" 
-              value={phone} 
-              onChange={e => setPhone(e.target.value)} 
-            />
-            <Input 
-              label="College / University" 
-              placeholder="e.g. Stanford University" 
-              value={education} 
-              onChange={e => setEducation(e.target.value)} 
-            />
-            <div style={{ marginBottom: '1rem' }}>
-              <label style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)', marginBottom: '0.375rem', display: 'block' }}>Skills</label>
-              <textarea 
-                className="input-field" 
-                style={{ width: '100%', minHeight: '80px', resize: 'vertical' }} 
-                placeholder="React, Python, SQL..."
-                value={skills}
-                onChange={e => setSkills(e.target.value)}
-              />
+        <Button onClick={() => navigate('/dashboard/candidate/jobs')} className="shrink-0">
+          Browse jobs
+        </Button>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        {/* Profile form */}
+        <section className="glass-card p-6 lg:col-span-3">
+          <h2 className="text-lg font-semibold text-(--text-primary) mb-5">Your profile</h2>
+          <form onSubmit={handleSaveProfile} className="space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+              <Input label="Phone number" placeholder="+91 98765 43210" value={profile.phone} onChange={update('phone')} maxLength={30} />
+              <Input label="College / University" placeholder="e.g. Delhi University" value={profile.education} onChange={update('education')} maxLength={255} />
             </div>
-            <div style={{ marginBottom: '1.5rem' }}>
-              <label style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)', marginBottom: '0.375rem', display: 'block' }}>Experience</label>
-              <textarea 
-                className="input-field" 
-                style={{ width: '100%', minHeight: '80px', resize: 'vertical' }} 
-                placeholder="2 years at TechCorp building scalable web apps..."
-                value={experience}
-                onChange={e => setExperience(e.target.value)}
-              />
+            <div className="input-wrapper input-full">
+              <label className="input-label" htmlFor="skills">Skills</label>
+              <textarea id="skills" className={textareaClass} placeholder="React, Python, SQL…" value={profile.skills} onChange={update('skills')} maxLength={2000} />
+              {skillChips.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {skillChips.slice(0, 20).map((skill) => (
+                    <span key={skill} className="px-2 py-0.5 rounded-full text-xs font-medium bg-(--accent-primary)/12 text-(--accent-primary)">{skill}</span>
+                  ))}
+                </div>
+              )}
             </div>
-            <Button type="submit" isLoading={saving} fullWidth>Save Profile</Button>
+            <div className="input-wrapper input-full">
+              <label className="input-label" htmlFor="experience">Experience</label>
+              <textarea id="experience" className={`${textareaClass} min-h-32`} placeholder="2 years at TechCorp building scalable web apps…" value={profile.experience} onChange={update('experience')} maxLength={5000} />
+            </div>
+            <div className="pt-3">
+              <Button type="submit" isLoading={saving} fullWidth>Save profile</Button>
+            </div>
           </form>
-        </Card>
+        </section>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          <Card>
-            <h3 style={{ marginBottom: '1.5rem', fontWeight: 500 }}>Resume Upload</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
-              Upload your latest resume in PDF format. We will extract your skills automatically.
+        <div className="lg:col-span-2 space-y-6">
+          {/* Resume */}
+          <section className="glass-card p-6">
+            <h2 className="text-lg font-semibold text-(--text-primary) flex items-center gap-2">
+              <FileText className="w-5 h-5 text-(--accent-primary)" /> Resume
+            </h2>
+            <p className="text-sm text-(--text-secondary) mt-1 mb-4 flex items-start gap-1.5">
+              <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-(--accent-primary)" />
+              Upload a PDF and we'll fill in your skills, education and experience automatically.
             </p>
-            
-            {resumeUrl ? (
-              <div style={{ marginBottom: '1.5rem', padding: '1rem', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-                <span style={{ color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  ✓ Resume uploaded successfully
+
+            {resumeUrl && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl px-4 py-3 bg-(--success)/10 border border-(--success)/25">
+                <span className="flex items-center gap-2 text-sm font-medium text-(--success)">
+                  <CheckCircle2 className="w-4 h-4" /> Resume on file
                 </span>
-                <a href={resumeUrl} target="_blank" rel="noreferrer" style={{ display: 'block', marginTop: '0.5rem', fontSize: '0.875rem' }}>View Current Resume</a>
-              </div>
-            ) : null}
-
-            <div style={{ border: '2px dashed var(--border-glass)', padding: '2rem', textAlign: 'center', borderRadius: '8px' }}>
-              <input 
-                type="file" 
-                accept=".pdf" 
-                onChange={handleResumeUpload}
-                style={{ display: 'none' }}
-                id="resume-upload"
-              />
-              <label htmlFor="resume-upload">
-                <Button type="button" variant="secondary" onClick={() => document.getElementById('resume-upload')?.click()} isLoading={uploading}>
-                  Select PDF File
-                </Button>
-              </label>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '1rem' }}>Max file size: 5MB</p>
-            </div>
-          </Card>
-
-          <Card>
-            <h3 style={{ marginBottom: '1rem', fontWeight: 500 }}>Recent Applications</h3>
-            
-            {applications.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', fontStyle: 'italic' }}>No recent applications found.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                {applications.slice(0, 5).map(app => (
-                  <div key={app.id} style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', border: '1px solid var(--border-glass)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-                      <h4 style={{ fontWeight: 500, fontSize: '1rem' }}>{app.job?.title || 'Unknown Job'}</h4>
-                      <span style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem', background: 'var(--accent-primary)', color: 'var(--text-primary)', borderRadius: '12px', textTransform: 'capitalize' }}>
-                        {app.current_stage || app.status || 'Applied'}
-                      </span>
-                    </div>
-                    <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>{app.job?.organization?.name || 'Unknown Company'}</p>
-                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-                      Applied: {new Date(app.applied_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                ))}
+                <a href={resumeUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold">View</a>
               </div>
             )}
-            
-            <Button variant="ghost" style={{ marginTop: '1.5rem' }} fullWidth onClick={() => navigate('/dashboard/candidate/jobs')}>
-              Browse Jobs
-            </Button>
-          </Card>
-        </div>
 
+            <button
+              type="button"
+              onClick={() => resumeInput.current?.click()}
+              disabled={uploading}
+              className="w-full rounded-xl border-2 border-dashed border-(--border-color-light) hover:border-(--accent-primary) hover:bg-(--accent-primary)/5 transition-colors p-6 text-center disabled:opacity-60 disabled:cursor-wait"
+            >
+              {uploading ? (
+                <span className="flex flex-col items-center gap-2 text-sm text-(--text-secondary)">
+                  <span className="loader" /> Reading your resume…
+                </span>
+              ) : (
+                <span className="flex flex-col items-center gap-2">
+                  <UploadCloud className="w-8 h-8 text-(--accent-primary)" />
+                  <span className="font-semibold text-(--text-primary)">{resumeUrl ? 'Replace resume' : 'Upload resume'}</span>
+                  <span className="text-xs text-(--text-muted)">PDF, up to {MAX_RESUME_MB} MB</span>
+                </span>
+              )}
+            </button>
+            <input ref={resumeInput} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={handleResumeUpload} />
+          </section>
+
+          {/* Applications */}
+          <section className="glass-card p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold text-(--text-primary) flex items-center gap-2">
+                <Briefcase className="w-5 h-5 text-(--accent-primary)" /> Recent applications
+              </h2>
+              {applications.length > 0 && (
+                <Link to="/dashboard/candidate/applications" className="text-sm font-semibold inline-flex items-center gap-1">
+                  All <ArrowRight className="w-4 h-4" />
+                </Link>
+              )}
+            </div>
+
+            {applications.length === 0 ? (
+              <p className="text-sm text-(--text-muted)">You haven't applied anywhere yet. Find a role that fits you.</p>
+            ) : (
+              <ul className="space-y-3">
+                {applications.slice(0, 5).map((app) => (
+                  <li key={app.id} className="rounded-xl p-4 bg-(--bg-secondary) border border-(--border-color)">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-(--text-primary) truncate">{app.job?.title || 'Job'}</p>
+                        <p className="text-sm text-(--text-secondary) truncate">{app.job?.organization?.name}</p>
+                      </div>
+                      <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${statusTone(app.status)}`}>
+                        {app.current_stage || app.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-(--text-muted) mt-2">Applied {new Date(app.applied_at).toLocaleDateString()}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

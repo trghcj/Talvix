@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { apiClient } from '../../services/api';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
+import { Copy, ExternalLink } from 'lucide-react';
+import { safeUrl, toSlug } from '../../utils/safeUrl';
 
 export default function CareerPageBuilder() {
   const { activeOrganization } = useAuthStore();
@@ -26,7 +28,7 @@ export default function CareerPageBuilder() {
           apiClient.get(`/api/organizations/${activeOrganization.id}/career-page`),
           apiClient.get(`/api/recruiter/jobs?organization_id=${activeOrganization.id}`)
         ]);
-        
+
         setFormData({
           slug: pageRes.data.slug || '',
           title: pageRes.data.title || '',
@@ -35,7 +37,7 @@ export default function CareerPageBuilder() {
           website_url: pageRes.data.website_url || '',
           primary_color: pageRes.data.primary_color || '#3B82F6',
         });
-        
+
         // Only show 'Open' jobs in preview
         setJobs(jobsRes.data.filter((j: any) => j.status === 'Open'));
       } catch (error) {
@@ -50,7 +52,7 @@ export default function CareerPageBuilder() {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData(prev => ({ ...prev, [name]: name === 'slug' ? toSlug(value) : value }));
   };
 
   const handleColorChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -62,11 +64,18 @@ export default function CareerPageBuilder() {
     if (!activeOrganization) return;
     try {
       setSaving(true);
-      await apiClient.put(`/api/organizations/${activeOrganization.id}/career-page`, formData);
+      const slug = formData.slug.replace(/-+$/, '');
+      await apiClient.put(`/api/organizations/${activeOrganization.id}/career-page`, { ...formData, slug });
+      setFormData(prev => ({ ...prev, slug }));
       toast.success('Career page settings saved successfully!');
     } catch (error: any) {
       console.error("Error saving career page settings", error);
-      toast.error(error.response?.data?.detail || "Failed to save settings.");
+      const detail = error.response?.data?.detail;
+      // FastAPI validation errors arrive as a list of {loc, msg}
+      const message = Array.isArray(detail)
+        ? detail.map((d: any) => `${d.loc?.[d.loc.length - 1] ?? 'field'}: ${d.msg}`).join('; ')
+        : detail;
+      toast.error(message || "Failed to save settings.");
     } finally {
       setSaving(false);
     }
@@ -81,29 +90,50 @@ export default function CareerPageBuilder() {
   }
 
   const publicUrl = `/careers/${encodeURIComponent(formData.slug)}`;
+  const fullPublicUrl = `${window.location.origin}${publicUrl}`;
+  const previewWebsite = safeUrl(formData.website_url);
+  const previewLogo = safeUrl(formData.logo_url);
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(fullPublicUrl);
+      toast.success('Link copied');
+    } catch {
+      toast.error('Could not copy the link');
+    }
+  };
 
   return (
     <div className="p-8 max-w-6xl mx-auto animate-fade-in">
-      <div className="flex justify-between items-center mb-10">
+      <div className="flex flex-wrap gap-4 justify-between items-center mb-10">
         <div>
           <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">Career Page Builder</h1>
           <p className="text-[var(--text-secondary)] mt-2 font-medium">Customize your public-facing careers page to attract top talent.</p>
         </div>
-        <a 
-          href={publicUrl} 
-          target="_blank" 
-          rel="noreferrer"
-          className="px-5 py-2.5 bg-[var(--accent-primary)] text-white font-semibold rounded-lg shadow-sm shadow-[var(--accent-glow)] hover:bg-[var(--accent-hover)] transition-all transform hover:-translate-y-0.5"
-        >
-          View Live Page
-        </a>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={copyLink}
+            className="inline-flex items-center gap-2 px-4 py-2.5 border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold rounded-lg hover:bg-[var(--bg-secondary)] transition-all"
+          >
+            <Copy size={16} /> Copy link
+          </button>
+          <a
+            href={publicUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--accent-primary)] !text-white font-semibold rounded-lg shadow-sm shadow-[var(--accent-glow)] hover:bg-[var(--accent-hover)] transition-all transform hover:-translate-y-0.5"
+          >
+            View live page <ExternalLink size={16} />
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
         {/* Settings Form */}
         <div className="glass-card p-8 animate-slide-up" style={{ animationDelay: '0.1s' }}>
           <form onSubmit={handleSubmit} className="space-y-7">
-            
+
             <div>
               <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">
                 URL Slug
@@ -119,9 +149,12 @@ export default function CareerPageBuilder() {
                   onChange={handleChange}
                   className="flex-1 min-w-0 block w-full px-4 py-3 bg-[var(--bg-surface)] text-[var(--text-primary)] focus:outline-none sm:text-sm font-medium"
                   placeholder="acme-corp"
+                  minLength={3}
+                  maxLength={60}
                   required
                 />
               </div>
+              <p className="mt-2 text-xs text-[var(--text-muted)] break-all">{fullPublicUrl}</p>
             </div>
 
             <div>
@@ -158,7 +191,7 @@ export default function CareerPageBuilder() {
                 Logo URL <span className="text-[var(--text-muted)] font-normal normal-case">(Optional)</span>
               </label>
               <input
-                type="text"
+                type="url"
                 name="logo_url"
                 value={formData.logo_url}
                 onChange={handleChange}
@@ -194,7 +227,7 @@ export default function CareerPageBuilder() {
                     onChange={handleColorChange}
                     className="opacity-0 absolute inset-0 w-full h-full cursor-pointer z-10"
                   />
-                  <div 
+                  <div
                     className="h-12 w-12 rounded-lg border-2 border-white/20 shadow-inner flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
                     style={{ backgroundColor: formData.primary_color }}
                   ></div>
@@ -222,15 +255,15 @@ export default function CareerPageBuilder() {
           <div className="sticky top-8 border-[12px] border-[#0B0F19] rounded-[2.5rem] overflow-hidden bg-[var(--bg-base)] h-[650px] shadow-2xl flex flex-col relative ring-1 ring-[var(--border-color)]">
             {/* Phone Notch */}
             <div className="absolute top-0 inset-x-0 h-6 bg-[#0B0F19] w-40 mx-auto rounded-b-2xl z-50"></div>
-            
+
             {/* Header */}
-            <div 
+            <div
               className="h-40 p-6 flex flex-col justify-end relative shrink-0 transition-colors duration-500"
               style={{ backgroundColor: formData.primary_color }}
             >
               <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F19]/80 to-transparent"></div>
-              {formData.website_url ? (
-                <a href={formData.website_url} target="_blank" rel="noreferrer" className="relative z-10 block hover:opacity-90 transition-opacity">
+              {previewWebsite ? (
+                <a href={previewWebsite} target="_blank" rel="noopener noreferrer" className="relative z-10 block hover:opacity-90 transition-opacity">
                   <h2 className="text-2xl font-extrabold text-white drop-shadow-md tracking-tight leading-tight">
                     {formData.title || 'Your Title Here'}
                   </h2>
@@ -241,15 +274,15 @@ export default function CareerPageBuilder() {
                 </h2>
               )}
             </div>
-            
+
             {/* Body */}
             <div className="p-6 flex-1 overflow-y-auto custom-scrollbar bg-gradient-to-b from-[var(--bg-surface)] to-[var(--bg-base)]">
-              {formData.logo_url && (
-                formData.website_url ? (
-                  <a href={formData.website_url} target="_blank" rel="noreferrer" className="inline-block relative z-20 mb-5 -mt-12">
-                    <img 
-                      src={formData.logo_url} 
-                      alt="Company Logo" 
+              {previewLogo && (
+                previewWebsite ? (
+                  <a href={previewWebsite} target="_blank" rel="noopener noreferrer" className="inline-block relative z-20 mb-5 -mt-12">
+                    <img
+                      src={previewLogo}
+                      alt="Company Logo"
                       className="w-16 h-16 rounded-xl object-contain bg-white p-1 border-2 border-[var(--bg-surface)] shadow-lg hover:scale-105 transition-transform"
                       onError={(e) => {
                         (e.target as HTMLImageElement).style.display = 'none';
@@ -257,9 +290,9 @@ export default function CareerPageBuilder() {
                     />
                   </a>
                 ) : (
-                  <img 
-                    src={formData.logo_url} 
-                    alt="Company Logo" 
+                  <img
+                    src={previewLogo}
+                    alt="Company Logo"
                     className="w-16 h-16 rounded-xl object-contain bg-white p-1 border-2 border-[var(--bg-surface)] shadow-lg mb-5 -mt-12 relative z-20"
                     onError={(e) => {
                       (e.target as HTMLImageElement).style.display = 'none';
@@ -271,7 +304,7 @@ export default function CareerPageBuilder() {
               <p className="text-sm text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
                 {formData.description || 'Your company description will appear here...'}
               </p>
-              
+
               <div className="mt-8 pb-6">
                 <h3 className="text-lg font-bold text-[var(--text-primary)] mb-4 flex items-center gap-2">
                   Open Positions

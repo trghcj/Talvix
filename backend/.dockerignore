@@ -1,0 +1,12 @@
+# Keep secrets, local data and dev tooling out of the image
+.env
+serviceAccountKey.json
+*.pem
+*.db
+*.sqlite3
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+app/public/
+tests/

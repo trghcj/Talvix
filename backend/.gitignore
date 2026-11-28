@@ -47,3 +47,6 @@ MANIFEST
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Uploaded files are stored in Cloudinary, never in the repo
+app/public/

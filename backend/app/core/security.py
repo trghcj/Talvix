@@ -1,4 +1,5 @@
 import os
+import logging
 import firebase_admin
 from firebase_admin import credentials, auth
 from fastapi import Depends, HTTPException, status
@@ -8,6 +9,8 @@ from app.db.database import get_db
 from app.db.models import User
 
 import json
+
+logger = logging.getLogger(__name__)
 
 # Initialize Firebase Admin SDK
 if not firebase_admin._apps:
@@ -21,7 +24,7 @@ if not firebase_admin._apps:
             # Load from file (Local)
             cred_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "serviceAccountKey.json")
             cred = credentials.Certificate(cred_path)
-            
+
         firebase_admin.initialize_app(cred)
     except Exception as e:
         print(f"Error initializing Firebase Admin: {e}")
@@ -34,10 +37,10 @@ def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)):
         decoded_token = auth.verify_id_token(token, clock_skew_seconds=60)
         return decoded_token
     except Exception as e:
-        print(f"Firebase token verification failed: {str(e)}")
+        logger.info("Firebase token verification failed: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid authentication credentials: {str(e)}",
+            detail="Invalid or expired authentication token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

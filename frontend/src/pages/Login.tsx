@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card } from '../components/ui/Card';
+import { useRedirectAfterAuth } from '../utils/redirect';
 import './Auth.css';
 
 export const Login = () => {
@@ -12,13 +13,15 @@ export const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
   const { login, loginWithGoogle, error, clearError } = useAuthStore();
   const navigate = useNavigate();
+  const redirectTo = useRedirectAfterAuth();
+  const location = useLocation();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     try {
       await login(email, password);
-      navigate('/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       // Error is handled by zustand store
     } finally {
@@ -29,7 +32,7 @@ export const Login = () => {
   const handleGoogleSignIn = async () => {
     try {
       await loginWithGoogle();
-      navigate('/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       // Error is handled by zustand store
     }
@@ -112,7 +115,7 @@ export const Login = () => {
         </Button>
 
         <p className="auth-footer">
-          Don't have an account? <Link to="/register">Sign up</Link>
+          Don't have an account? <Link to="/register" state={location.state}>Sign up</Link>
         </p>
       </Card>
     </div>

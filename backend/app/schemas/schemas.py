@@ -1,11 +1,27 @@
-from pydantic import BaseModel, EmailStr, ConfigDict
-from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator
+from typing import Optional, List, Literal
 from datetime import datetime
 from app.db.models import ApplicationStatus, JobStatus, InterviewStatus
 
+
+def _http_url(value: Optional[str]) -> Optional[str]:
+    """Allow only http(s) links, so stored URLs can't become javascript: links in the UI."""
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        return None
+    lower = value.lower()
+    if lower.startswith(("http://", "https://")):
+        return value
+    # "meet.google.com/abc" -> "https://meet.google.com/abc"; reject other schemes like javascript:
+    if ":" not in value.split("/", 1)[0] and "." in value:
+        return "https://" + value
+    raise ValueError("Must be a web link starting with http:// or https://")
+
 # Users
 class UserBase(BaseModel):
-    name: str
+    name: str = Field(max_length=120)
     email: EmailStr
 
 class UserCreate(UserBase):
@@ -27,8 +43,11 @@ class CandidateBase(BaseModel):
     resume_url: Optional[str] = None
     profile_picture_url: Optional[str] = None
 
-class CandidateUpdate(CandidateBase):
-    pass
+class CandidateUpdate(BaseModel):
+    phone: Optional[str] = Field(None, max_length=30)
+    education: Optional[str] = Field(None, max_length=255)
+    skills: Optional[str] = Field(None, max_length=2000)
+    experience: Optional[str] = Field(None, max_length=5000)
 
 class CandidateResponse(CandidateBase):
     id: int
@@ -43,13 +62,23 @@ class OrganizationBase(BaseModel):
     website_url: Optional[str] = None
     invite_code: Optional[str] = None
 
-class OrganizationCreate(OrganizationBase):
-    pass
+class OrganizationCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
 
 class OrganizationUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
     logo_url: Optional[str] = None
     website_url: Optional[str] = None
+
+    _check_urls = field_validator("logo_url", "website_url")(_http_url)
+
+class OrganizationPublic(BaseModel):
+    """Organization as shown to candidates and the public: no invite code, no owner details."""
+    id: int
+    name: str
+    logo_url: Optional[str] = None
+    website_url: Optional[str] = None
+    model_config = ConfigDict(from_attributes=True)
 
 class OrganizationResponse(OrganizationBase):
     id: int
@@ -79,8 +108,20 @@ class CareerPageBase(BaseModel):
     website_url: Optional[str] = None
     primary_color: Optional[str] = "#3B82F6"
 
-class CareerPageUpdate(CareerPageBase):
-    pass
+class CareerPageUpdate(BaseModel):
+    slug: str = Field(min_length=3, max_length=60, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    title: Optional[str] = Field(None, max_length=150)
+    description: Optional[str] = Field(None, max_length=5000)
+    logo_url: Optional[str] = None
+    website_url: Optional[str] = None
+    primary_color: str = Field("#3B82F6", pattern=r"^#[0-9a-fA-F]{6}$")
+
+    _check_urls = field_validator("logo_url", "website_url")(_http_url)
+
+    @field_validator("slug", mode="before")
+    @classmethod
+    def _normalize_slug(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
 
 class CareerPageResponse(CareerPageBase):
     id: int
@@ -117,21 +158,48 @@ class JobBase(BaseModel):
 class JobCreate(JobBase):
     organization_id: int
 
+    _check_urls = field_validator("jd_pdf_url")(_http_url)
+
+class JobUpdate(BaseModel):
+    """All fields optional; organization_id is deliberately absent so a job can't be moved to another org."""
+    title: Optional[str] = None
+    description: Optional[str] = None
+    department: Optional[str] = None
+    location: Optional[str] = None
+    employment_type: Optional[str] = None
+    work_mode: Optional[str] = None
+    experience_required: Optional[str] = None
+    job_level: Optional[str] = None
+    salary_min: Optional[int] = None
+    salary_max: Optional[int] = None
+    currency: Optional[str] = None
+    openings: Optional[int] = None
+    skills_required: Optional[str] = None
+    jd_pdf_url: Optional[str] = None
+    application_deadline: Optional[datetime] = None
+    job_category: Optional[str] = None
+    status: Optional[JobStatus] = None
+
+    _check_urls = field_validator("jd_pdf_url")(_http_url)
+
+class JobStatusUpdate(BaseModel):
+    status: JobStatus
+
 class JobResponse(JobBase):
     id: int
     organization_id: int
     created_at: datetime
     updated_at: Optional[datetime] = None
-    organization: Optional[OrganizationResponse] = None
+    organization: Optional[OrganizationPublic] = None
     model_config = ConfigDict(from_attributes=True)
 
 # Scorecards
 class ScorecardBase(BaseModel):
-    interviewer_name: str
-    communication_score: int
-    technical_score: int
-    culture_score: int
-    comments: Optional[str] = None
+    interviewer_name: str = Field(min_length=1, max_length=120)
+    communication_score: int = Field(ge=1, le=10)
+    technical_score: int = Field(ge=1, le=10)
+    culture_score: int = Field(ge=1, le=10)
+    comments: Optional[str] = Field(None, max_length=5000)
 
 class ScorecardCreate(ScorecardBase):
     pass
@@ -186,16 +254,42 @@ class InterviewBase(BaseModel):
     status: InterviewStatus = InterviewStatus.scheduled
 
 class InterviewCreate(InterviewBase):
-    pass
+    _check_urls = field_validator("meet_link")(_http_url)
+
+class InterviewUpdate(BaseModel):
+    """application_id is deliberately absent so an interview can't be moved to another application."""
+    date: Optional[datetime] = None
+    mode: Optional[str] = None
+    meet_link: Optional[str] = None
+    duration: Optional[int] = None
+    feedback: Optional[str] = None
+    status: Optional[InterviewStatus] = None
+
+    _check_urls = field_validator("meet_link")(_http_url)
 
 class InterviewResponse(InterviewBase):
     id: int
     model_config = ConfigDict(from_attributes=True)
 
-# Auth
-class Token(BaseModel):
-    access_token: str
-    token_type: str
+class CandidateApplicationResponse(BaseModel):
+    """What a candidate sees about their own application: no internal notes or score."""
+    id: int
+    job_id: int
+    candidate_id: int
+    status: ApplicationStatus
+    current_stage: Optional[str] = None
+    applied_at: datetime
+    interview_date: Optional[datetime] = None
+    feedback: Optional[str] = None
+    resume_snapshot_url: Optional[str] = None
+    offer_letter_url: Optional[str] = None
+    updated_at: Optional[datetime] = None
+    interview: Optional[InterviewResponse] = None
+    job: Optional[JobResponse] = None
+    scorecards: Optional[List[ScorecardResponse]] = []
+    model_config = ConfigDict(from_attributes=True)
 
-class TokenData(BaseModel):
-    email: Optional[str] = None
+# Admin
+class InviteMemberRequest(BaseModel):
+    email: EmailStr
+    role: Literal["admin", "recruiter"] = "recruiter"

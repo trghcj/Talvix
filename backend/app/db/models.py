@@ -68,9 +68,10 @@ class Organization(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     owner = relationship("User", back_populates="owned_organizations")
-    members = relationship("OrganizationMember", back_populates="organization")
-    jobs = relationship("Job", back_populates="organization")
-    career_page = relationship("CareerPage", back_populates="organization", uselist=False)
+    # Deleting an organization removes its memberships, jobs (and their applications) and career page.
+    members = relationship("OrganizationMember", back_populates="organization", cascade="all, delete-orphan")
+    jobs = relationship("Job", back_populates="organization", cascade="all, delete-orphan")
+    career_page = relationship("CareerPage", back_populates="organization", uselist=False, cascade="all, delete-orphan")
 
 class CareerPage(Base):
     __tablename__ = "career_pages"

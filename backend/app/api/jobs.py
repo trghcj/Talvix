@@ -1,11 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
-import time
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from app.db.database import get_db
 from app.db.models import User, Job, OrganizationMember, JobStatus
-from app.schemas.schemas import JobCreate, JobResponse
+from app.schemas.schemas import JobCreate, JobResponse, JobUpdate, JobStatusUpdate
 from app.core.security import get_current_user
+from app.core.uploads import MB, read_pdf, upload_to_cloudinary
+
+# Jobs candidates and the public may see. Drafts and deleted jobs stay private to the organization.
+PUBLIC_JOB_STATUSES = (JobStatus.open, JobStatus.closed)
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
@@ -40,9 +43,15 @@ def list_jobs(
     employment_type: Optional[str] = None,
     job_level: Optional[str] = None,
     min_salary: Optional[int] = None,
+    status: Optional[JobStatus] = None,
+    job_category: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
-    query = db.query(Job).filter(Job.status != JobStatus.deleted)
+    query = db.query(Job).filter(Job.status.in_(PUBLIC_JOB_STATUSES))
+    if status:
+        query = query.filter(Job.status == status)
+    if job_category:
+        query = query.filter(Job.job_category == job_category)
     
     if title:
         query = query.filter(Job.title.ilike(f"%{title}%"))
@@ -62,7 +71,7 @@ def list_jobs(
 
 @router.get("/{job_id}", response_model=JobResponse)
 def get_job(job_id: int, db: Session = Depends(get_db)):
-    job = db.query(Job).filter(Job.id == job_id).first()
+    job = db.query(Job).filter(Job.id == job_id, Job.status.in_(PUBLIC_JOB_STATUSES)).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     return job
@@ -70,7 +79,7 @@ def get_job(job_id: int, db: Session = Depends(get_db)):
 @router.put("/{job_id}", response_model=JobResponse)
 def update_job(
     job_id: int,
-    job_update: JobCreate,
+    job_update: JobUpdate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -82,6 +91,8 @@ def update_job(
         
     update_data = job_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
+        if value is None and key in ("title", "description", "status"):
+            continue  # required columns can't be cleared
         setattr(job, key, value)
         
     db.commit()
@@ -107,7 +118,7 @@ def delete_job(
 @router.patch("/{job_id}/status", response_model=JobResponse)
 def update_job_status(
     job_id: int,
-    status_update: dict,
+    status_update: JobStatusUpdate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -117,33 +128,19 @@ def update_job_status(
         
     verify_org_member(db, current_user.id, job.organization_id)
         
-    new_status = status_update.get("status")
-    if new_status:
-        job.status = new_status
-        db.commit()
-        db.refresh(job)
+    job.status = status_update.status
+    db.commit()
+    db.refresh(job)
     return job
 
 @router.post("/upload-jd")
 async def upload_jd_pdf(
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    try:
-        file_contents = await file.read()
-        
-        timestamp = int(time.time())
-        safe_filename = f"{timestamp}_{file.filename.replace(' ', '_')}"
-        
-        import cloudinary.uploader
-        upload_result = cloudinary.uploader.upload(
-            file_contents,
-            resource_type="auto",
-            use_filename=True,
-            folder="jds",
-            public_id=safe_filename
-        )
-        
-        return {"url": upload_result.get("secure_url")}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to upload JD: {str(e)}")
+    # Only members of some organization post jobs.
+    if not db.query(OrganizationMember).filter(OrganizationMember.user_id == current_user.id).first():
+        raise HTTPException(status_code=403, detail="Only recruiters can upload job descriptions")
+    file_contents = await read_pdf(file, max_bytes=10 * MB)
+    return {"url": upload_to_cloudinary(file_contents, folder="jds")}

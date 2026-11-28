@@ -1,6 +1,7 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { useRedirectAfterAuth } from '../utils/redirect';
 
 // We'll create these pages next
 import { Login } from '../pages/Login';
@@ -43,13 +44,15 @@ const DashboardRouter = () => {
 // Protected Route Wrapper
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuthStore();
-  
+  const location = useLocation();
+
   if (loading) {
     return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
   }
-  
+
   if (!user) {
-    return <Navigate to="/login" replace />;
+    // Remember where they were going (e.g. a job opened from a public career page)
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
   
   return <>{children}</>;
@@ -58,13 +61,14 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 // Public Route Wrapper (redirects to dashboard if already logged in)
 const PublicRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuthStore();
-  
+  const redirectTo = useRedirectAfterAuth();
+
   if (loading) {
     return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span className="loader"></span></div>;
   }
-  
+
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={redirectTo} replace />;
   }
   
   return <>{children}</>;
