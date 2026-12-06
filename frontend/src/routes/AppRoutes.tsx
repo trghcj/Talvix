@@ -5,7 +5,7 @@ import { useRedirectAfterAuth } from '../utils/redirect';
 import { Spinner } from '../components/ui/kit';
 
 const FullScreenLoader = () => (
-  <div className="min-h-dvh flex items-center justify-center bg-(--bg-base)"><Spinner size={32} /></div>
+  <div className="min-h-dvh flex items-center justify-center bg-app"><Spinner size={32} /></div>
 );
 
 // We'll create these pages next

@@ -2,78 +2,107 @@
 @source "../src";
 @source "./";
 
-/* Make Tailwind dark: classes follow the in-app theme toggle (data-theme), not only the OS setting.
-   No data-theme means the default dark theme. */
-@custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
+/* Make Tailwind dark: classes follow the in-app theme toggle (data-theme on <html>). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-:root, [data-theme='dark'] {
-  /* Dark Mode Color Palette - Premium Sleek Dark */
-  --bg-base: #0B0F19;      /* Very dark blue, almost black */
-  --bg-surface: #111827;   /* Slightly lighter surface for distinction */
-  --bg-main: #0B0F19;      /* Main background explicitly defined */
-  --bg-card: #161B22;      /* Rich dark card background */
-  --bg-secondary: #1F2937; /* Even lighter for secondary elements */
-  --bg-glass: rgba(17, 24, 39, 0.7); /* Deep glassmorphism */
-  
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-color-light: rgba(255, 255, 255, 0.12);
-  --border-glass: rgba(255, 255, 255, 0.05);
-  
-  --text-primary: #F8FAFC;
-  --text-secondary: #94A3B8;
-  --text-muted: #64748B;
+/*
+ * "Rosé glass" theme: frosted translucent surfaces over a warm gradient backdrop.
+ * Every component reads these tokens, so the whole app changes from here.
+ *   --bg-card / --bg-surface / --bg-glass are translucent; they get a backdrop blur below.
+ *   --bg-solid is for things that sit over content without blur (chart tooltips).
+ *   --btn-primary is the main call-to-action pill; --hero is the deep accent card gradient.
+ */
+:root, [data-theme='light'] {
+  --bg-base: #EFE5E2;
+  --bg-app:
+    radial-gradient(55% 45% at 0% 0%, rgba(244, 196, 186, 0.75) 0%, transparent 70%),
+    radial-gradient(45% 55% at 100% 0%, rgba(226, 182, 198, 0.7) 0%, transparent 70%),
+    radial-gradient(60% 50% at 70% 100%, rgba(214, 186, 176, 0.65) 0%, transparent 70%),
+    radial-gradient(40% 40% at 10% 90%, rgba(236, 210, 200, 0.8) 0%, transparent 70%),
+    linear-gradient(180deg, #F3EAE7 0%, #ECE0DC 100%);
+  --bg-surface: rgba(255, 252, 251, 0.62);
+  --bg-main: #F6EFED;
+  --bg-card: rgba(255, 255, 255, 0.52);
+  --bg-secondary: rgba(120, 45, 60, 0.07);
+  --bg-glass: rgba(255, 250, 249, 0.55);
+  --bg-solid: #FBF6F5;
+  --nav-active: rgba(255, 255, 255, 0.92);
 
-  /* Vibrant Modern Blue/Indigo */
-  --accent-primary: #3B82F6; /* Vibrant Blue */
-  --accent-hover: #2563EB;
-  --accent-glow: rgba(59, 130, 246, 0.25);
+  --border-color: rgba(120, 50, 62, 0.11);
+  --border-color-light: rgba(120, 50, 62, 0.2);
+  --border-glass: rgba(255, 255, 255, 0.7);
 
-  --success: #10B981;
-  --error: #EF4444;
+  --text-primary: #25161A;
+  --text-secondary: #6C565B;
+  --text-muted: #9E888D;
 
-  /* Typography */
+  --accent-primary: #A3264A;
+  --accent-hover: #841B3B;
+  --accent-glow: rgba(163, 38, 74, 0.22);
+
+  --btn-primary: #24161A;
+  --btn-primary-hover: #3D262C;
+  --btn-primary-text: #FFFFFF;
+
+  --hero: linear-gradient(135deg, #6E1230 0%, #9C2346 48%, #C8536F 100%);
+
+  --success: #0F8A5F;
+  --error: #C8283C;
+
   --font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
-  
-  /* Radii & Shadows */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
   --radius-full: 9999px;
-  
-  --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
-  --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
-  --shadow-glow: 0 0 20px var(--accent-glow);
-  color-scheme: dark;
+
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 10px 30px -16px rgba(90, 22, 38, 0.28);
+  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 22px 48px -20px rgba(90, 22, 38, 0.35);
+  --shadow-glow: 0 0 24px var(--accent-glow);
+  --glass-blur: blur(22px) saturate(150%);
+  color-scheme: light;
 }
 
-[data-theme='light'] {
-  /* Light Mode Color Palette */
-  --bg-base: #F4F7F9;      
-  --bg-surface: #FFFFFF;   
-  --bg-main: #FFFFFF;
-  --bg-card: #FFFFFF;
-  --bg-secondary: #F1F5F9;
-  --bg-glass: rgba(255, 255, 255, 0.85);
-  
-  --border-color: #E2E8F0;
-  --border-color-light: #CBD5E1;
-  --border-glass: rgba(255, 255, 255, 0.6);
-  
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #94A3B8;
+[data-theme='dark'] {
+  --bg-base: #150B0E;
+  --bg-app:
+    radial-gradient(55% 45% at 0% 0%, rgba(122, 22, 52, 0.55) 0%, transparent 70%),
+    radial-gradient(45% 55% at 100% 0%, rgba(84, 26, 64, 0.5) 0%, transparent 70%),
+    radial-gradient(60% 50% at 70% 100%, rgba(98, 34, 30, 0.45) 0%, transparent 70%),
+    linear-gradient(180deg, #170B0F 0%, #100709 100%);
+  --bg-surface: rgba(32, 16, 21, 0.62);
+  --bg-main: #1A0D11;
+  --bg-card: rgba(255, 236, 240, 0.055);
+  --bg-secondary: rgba(255, 228, 234, 0.07);
+  --bg-glass: rgba(26, 12, 16, 0.55);
+  --bg-solid: #1F1115;
+  --nav-active: rgba(255, 236, 240, 0.12);
 
-  --accent-primary: #2563EB; 
-  --accent-hover: #1D4ED8;
-  --accent-glow: rgba(37, 99, 235, 0.15);
+  --border-color: rgba(255, 222, 230, 0.1);
+  --border-color-light: rgba(255, 222, 230, 0.18);
+  --border-glass: rgba(255, 222, 230, 0.08);
 
-  --success: #059669;
-  --error: #DC2626;
-  
-  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 8px 24px rgba(149, 157, 165, 0.15);
-  color-scheme: light;
+  --text-primary: #FBF1F3;
+  --text-secondary: #C8AFB6;
+  --text-muted: #8F757C;
+
+  --accent-primary: #EE6B8F;
+  --accent-hover: #FF8DAA;
+  --accent-glow: rgba(238, 107, 143, 0.25);
+
+  --btn-primary: #B92D54;
+  --btn-primary-hover: #CF3A63;
+  --btn-primary-text: #FFFFFF;
+
+  --hero: linear-gradient(135deg, #5A0E28 0%, #8E1F42 50%, #C04468 100%);
+
+  --success: #34D399;
+  --error: #F87171;
+
+  --shadow-sm: inset 0 1px 0 rgba(255, 236, 240, 0.06), 0 10px 30px -14px rgba(0, 0, 0, 0.6);
+  --shadow-md: inset 0 1px 0 rgba(255, 236, 240, 0.08), 0 22px 48px -18px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
 }
 
 @layer base {
@@ -85,7 +114,9 @@
 
   body {
     font-family: var(--font-family);
+    background: var(--bg-app);
     background-color: var(--bg-base);
+    background-attachment: fixed;
     color: var(--text-primary);
     min-height: 100vh;
     line-height: 1.6;
@@ -103,19 +134,71 @@
     color: var(--accent-hover);
   }
 
-  /* Typography Enhancements */
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Outfit', sans-serif;
     letter-spacing: -0.02em;
   }
 }
 
-/* Glassmorphism Utilities */
+/* Full-page backdrop (dashboard, auth, public pages). */
+.bg-app {
+  background: var(--bg-app);
+  background-color: var(--bg-base);
+  background-attachment: fixed;
+}
+
+/* Frosted glass: every translucent surface blurs what is behind it. Matching the token
+   classes keeps cards, panels, menus, drawers and inputs consistent without touching each page. */
+[class*="bg-(--bg-card)"],
+[class*="bg-(--bg-surface)"],
+[class*="bg-(--bg-glass)"],
+.glass-panel,
+.glass-card,
+.glass-input,
+.hero-card {
+  -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(150%));
+  backdrop-filter: var(--glass-blur, blur(22px) saturate(150%));
+}
+
+/* Deep accent card ("A big week ahead" style). Tokens are re-pointed inside it so
+   text, tracks and buttons placed in it stay readable without per-page overrides. */
+.hero-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--hero);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 24px 50px -22px rgba(110, 18, 48, 0.65);
+  color: #fff;
+  --text-primary: #FFFFFF;
+  --text-secondary: rgba(255, 255, 255, 0.8);
+  --text-muted: rgba(255, 255, 255, 0.62);
+  --bg-secondary: rgba(255, 255, 255, 0.18);
+  --border-color: rgba(255, 255, 255, 0.18);
+  --accent-primary: #FFFFFF;
+  --btn-primary: rgba(255, 255, 255, 0.95);
+  --btn-primary-hover: #FFFFFF;
+  --btn-primary-text: #7A1535;
+}
+.hero-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 60% at 85% 10%, rgba(255, 255, 255, 0.22), transparent 70%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 9px);
+}
+.hero-card > :not(.absolute) { position: relative; }
+
+/* Hatched fill used on chart bars, like the reference bar chart. */
+.hatched {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0 2px, transparent 2px 7px);
+}
+
 .glass-panel {
   background: var(--bg-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-glass);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   transition: all 0.3s ease;
@@ -128,19 +211,17 @@
 
 .glass-card {
   background: var(--bg-card);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-glass);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  transition: all 0.3s ease;
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
 }
 
 .glass-card:hover {
   transform: translateY(-2px);
-  border-color: var(--border-color-light);
   box-shadow: var(--shadow-md);
 }
 
-/* Input Fields */
 .glass-input {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -153,6 +234,11 @@
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 3px var(--accent-glow);
   outline: none;
+}
+
+.glass-input option {
+  background: var(--bg-solid);
+  color: var(--text-primary);
 }
 
 /* Micro Animations */
@@ -174,7 +260,7 @@
 }
 
 @keyframes slideUp {
-  from { 
+  from {
     opacity: 0;
     transform: translateY(16px);
   }
@@ -200,11 +286,11 @@
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(156, 163, 175, 0.3);
+  background-color: rgba(140, 100, 108, 0.3);
   border-radius: 10px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(156, 163, 175, 0.5);
+  background-color: rgba(140, 100, 108, 0.5);
 }
 
 /* Slide in animation for Drawer */
@@ -242,4 +328,4 @@
 .job-editor .rsw-ce { padding: 1rem; min-height: 220px; line-height: 1.6; }
 .job-editor .rsw-ce ul { list-style: disc; padding-left: 1.5rem; }
 .job-editor .rsw-ce ol { list-style: decimal; padding-left: 1.5rem; }
-.job-editor .rsw-dd { background: var(--bg-surface); color: var(--text-primary); }
+.job-editor .rsw-dd { background: var(--bg-solid); color: var(--text-primary); }

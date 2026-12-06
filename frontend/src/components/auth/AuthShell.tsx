@@ -18,17 +18,17 @@ export function AuthShell({ title, subtitle, children, footer }: {
   footer: ReactNode;
 }) {
   return (
-    <div className="min-h-dvh grid lg:grid-cols-2 bg-(--bg-base)">
-      <aside className="hidden lg:flex relative overflow-hidden flex-col justify-between p-12 text-white bg-linear-to-br from-[#0645D6] via-[#2563EB] to-[#7C3AED]">
+    <div className="min-h-dvh grid lg:grid-cols-2 bg-app">
+      <aside className="hero-card hidden lg:flex flex-col justify-between p-12 m-4 mr-0 rounded-[2rem]!">
         <div className="absolute -top-32 -right-32 w-[28rem] h-[28rem] rounded-full bg-white/10 blur-2xl" />
-        <div className="absolute -bottom-40 -left-24 w-[26rem] h-[26rem] rounded-full bg-cyan-300/20 blur-3xl" />
+        <div className="absolute -bottom-40 -left-24 w-[26rem] h-[26rem] rounded-full bg-rose-200/20 blur-3xl" />
 
         <Link to="/login" className="relative inline-flex items-center gap-2 text-white!">
           <span className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-lg">
             <svg width="26" height="26" viewBox="0 0 100 100" aria-hidden="true">
-              <polygon points="12,14 90,14 76,28 12,28" fill="#0645D6" />
-              <polygon points="38,28 52,28 52,50 38,64" fill="#0A5BEA" />
-              <polygon points="52,54 52,78 38,92 38,68" fill="#0EA5FF" />
+              <polygon points="12,14 90,14 76,28 12,28" fill="#6E1230" />
+              <polygon points="38,28 52,28 52,50 38,64" fill="#9C2346" />
+              <polygon points="52,54 52,78 38,92 38,68" fill="#E07A93" />
             </svg>
           </span>
           <span className="text-2xl font-bold tracking-tight">talvix</span>
@@ -39,7 +39,7 @@ export function AuthShell({ title, subtitle, children, footer }: {
           <ul className="mt-8 space-y-3">
             {HIGHLIGHTS.map((item) => (
               <li key={item} className="flex items-start gap-3 text-white/90">
-                <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0 text-cyan-200" />
+                <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0 text-rose-200" />
                 {item}
               </li>
             ))}
@@ -50,7 +50,7 @@ export function AuthShell({ title, subtitle, children, footer }: {
       </aside>
 
       <main className="flex items-center justify-center px-5 py-10 sm:px-8">
-        <div className="w-full max-w-md animate-fade-in">
+        <div className="w-full max-w-md animate-fade-in rounded-[2rem] bg-(--bg-card) border border-(--border-glass) shadow-(--shadow-md) p-6 sm:p-10">
           <div className="lg:hidden mb-8 flex justify-center"><Logo size={34} /></div>
           <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) tracking-tight">{title}</h1>
           <p className="text-(--text-secondary) mt-2 mb-8">{subtitle}</p>

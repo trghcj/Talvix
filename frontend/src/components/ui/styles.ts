@@ -25,10 +25,10 @@ export const STAGE_TONES: Record<string, Tone> = {
 };
 
 export const buttonStyles = {
-  primary: 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-(--accent-primary) hover:bg-(--accent-hover) text-white! font-semibold shadow-lg shadow-(color:--accent-glow) transition disabled:opacity-50 disabled:cursor-not-allowed',
-  secondary: 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-(--border-color) bg-(--bg-surface) text-(--text-primary)! font-semibold hover:bg-(--bg-secondary) transition disabled:opacity-50 disabled:cursor-not-allowed',
-  ghost: 'inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-(--text-secondary)! font-medium hover:text-(--text-primary)! hover:bg-(--bg-secondary) transition',
-  danger: 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white! font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed',
+  primary: 'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-(--btn-primary) hover:bg-(--btn-primary-hover) text-(--btn-primary-text)! font-semibold shadow-[0_10px_24px_-12px_rgba(40,10,20,0.55)] transition disabled:opacity-50 disabled:cursor-not-allowed',
+  secondary: 'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full border border-(--border-glass) bg-(--bg-surface) text-(--text-primary)! font-semibold shadow-(--shadow-sm) hover:border-(--border-color-light) transition disabled:opacity-50 disabled:cursor-not-allowed',
+  ghost: 'inline-flex items-center justify-center gap-2 px-3 py-2 rounded-full text-(--text-secondary)! font-medium hover:text-(--text-primary)! hover:bg-(--bg-secondary) transition',
+  danger: 'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white! font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed',
 };
 
 export const fieldStyles = {
@@ -40,9 +40,9 @@ export const fieldStyles = {
 /** Shared Recharts tooltip styling that follows the theme. */
 export const chartTooltip = {
   contentStyle: {
-    backgroundColor: 'var(--bg-card)',
+    backgroundColor: 'var(--bg-solid)',
     border: '1px solid var(--border-color)',
-    borderRadius: 12,
+    borderRadius: 14,
     color: 'var(--text-primary)',
     boxShadow: 'var(--shadow-md)',
     fontSize: 13,
@@ -51,7 +51,7 @@ export const chartTooltip = {
   labelStyle: { color: 'var(--text-secondary)', marginBottom: 4 },
 };
 
-export const CHART_COLORS = ['#6366f1', '#3b82f6', '#06b6d4', '#14b8a6', '#22c55e', '#eab308', '#f97316', '#ef4444', '#a855f7'];
+export const CHART_COLORS = ['#A3264A', '#D9577A', '#E8A08F', '#6E1230', '#F2B8C6', '#5B4148', '#C98F5A', '#8B5E6B', '#E5C3B5'];
 
 // Hex values matching the tone of each stage badge, so charts and badges agree.
 const STAGE_COLORS: Record<string, string> = {

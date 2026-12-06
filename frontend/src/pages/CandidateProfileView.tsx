@@ -130,8 +130,8 @@ export const CandidateProfileView = () => {
   return (
     <div className="max-w-6xl mx-auto animate-fade-in space-y-6">
       {/* Hero */}
-      <section className="rounded-3xl overflow-hidden bg-(--bg-card) border border-(--border-color) shadow-(--shadow-sm)">
-        <div className="h-32 sm:h-40 bg-linear-to-r from-[#0645D6] via-[#2563EB] to-[#7C3AED] relative">
+      <section className="rounded-[1.75rem] overflow-hidden bg-(--bg-card) border border-(--border-glass) shadow-(--shadow-sm)">
+        <div className="hero-card rounded-none! border-0! h-32 sm:h-40">
           <div className="absolute inset-0 opacity-30 bg-[radial-gradient(circle_at_20%_20%,white,transparent_45%)]" />
         </div>
         <div className="px-5 sm:px-8 pb-6">

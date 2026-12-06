@@ -24,9 +24,9 @@ export function PageHeader({ title, subtitle, icon: IconCmp, actions, back }: {
       )}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) flex items-center gap-3">
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-(--text-primary) flex items-center gap-3">
             {IconCmp && (
-              <span className="w-10 h-10 rounded-xl bg-(--accent-primary)/12 text-(--accent-primary) flex items-center justify-center shrink-0">
+              <span className="w-11 h-11 rounded-2xl bg-(--bg-surface) border border-(--border-glass) shadow-(--shadow-sm) text-(--accent-primary) flex items-center justify-center shrink-0">
                 <IconCmp className="w-5 h-5" />
               </span>
             )}
@@ -48,7 +48,7 @@ export function Panel({ title, action, children, className, padded = true }: {
   padded?: boolean;
 }) {
   return (
-    <section className={cx('rounded-2xl bg-(--bg-card) border border-(--border-color) shadow-(--shadow-sm)', padded && 'p-5 sm:p-6', className)}>
+    <section className={cx('rounded-[1.75rem] bg-(--bg-card) border border-(--border-glass) shadow-(--shadow-sm)', padded && 'p-5 sm:p-6', className)}>
       {(title || action) && (
         <div className={cx('flex items-center justify-between gap-3', padded ? 'mb-4' : 'px-5 sm:px-6 pt-5 pb-4')}>
           {title && <h2 className="text-base font-semibold text-(--text-primary)">{title}</h2>}
@@ -69,11 +69,11 @@ export function StatCard({ label, value, icon: IconCmp, tone = 'blue', hint, loa
   loading?: boolean;
 }) {
   return (
-    <div className="rounded-2xl bg-(--bg-card) border border-(--border-color) shadow-(--shadow-sm) p-5 flex flex-col gap-3">
+    <div className="rounded-[1.75rem] bg-(--bg-card) border border-(--border-glass) shadow-(--shadow-sm) p-5 flex flex-col gap-3 transition hover:-translate-y-0.5 hover:shadow-(--shadow-md)">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-(--text-secondary)">{label}</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-(--text-muted)">{label}</span>
         {IconCmp && (
-          <span className={cx('w-9 h-9 rounded-lg flex items-center justify-center', TONES[tone])}>
+          <span className={cx('w-10 h-10 rounded-full flex items-center justify-center ring-1 ring-(--border-glass)', TONES[tone])}>
             <IconCmp className="w-[18px] h-[18px]" />
           </span>
         )}
@@ -81,7 +81,7 @@ export function StatCard({ label, value, icon: IconCmp, tone = 'blue', hint, loa
       {loading ? (
         <div className="h-8 w-16 rounded-md bg-(--bg-secondary) animate-pulse" />
       ) : (
-        <p className="text-3xl font-bold tracking-tight text-(--text-primary)">{value}</p>
+        <p className="text-[2rem] leading-none font-semibold tracking-tight text-(--text-primary) tabular-nums">{value}</p>
       )}
       {hint && <p className="text-xs text-(--text-muted) -mt-1">{hint}</p>}
     </div>
@@ -110,7 +110,7 @@ export function EmptyState({ icon: IconCmp, title, description, action }: {
   return (
     <div className="flex flex-col items-center justify-center text-center py-14 px-6">
       {IconCmp && (
-        <span className="w-14 h-14 rounded-2xl bg-(--bg-secondary) text-(--text-muted) flex items-center justify-center mb-4">
+        <span className="w-14 h-14 rounded-2xl bg-(--bg-surface) border border-(--border-glass) shadow-(--shadow-sm) text-(--accent-primary) flex items-center justify-center mb-4">
           <IconCmp className="w-7 h-7" />
         </span>
       )}
@@ -127,7 +127,7 @@ export function Avatar({ name, src, size = 40 }: { name?: string | null; src?: s
     <img src={src} alt="" className="rounded-full object-cover shrink-0" style={{ width: size, height: size }} />
   ) : (
     <span
-      className="rounded-full bg-linear-to-br from-(--accent-primary) to-violet-500 text-white font-semibold flex items-center justify-center shrink-0"
+      className="rounded-full bg-linear-to-br from-[#7A1535] via-[#A3264A] to-[#E07A93] text-white font-semibold flex items-center justify-center shrink-0"
       style={{ width: size, height: size, fontSize: Math.max(11, size * 0.36) }}
     >
       {initials}
@@ -164,13 +164,13 @@ export function LogoMark({ size = 32 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
       <defs>
         <linearGradient id="talvix-top" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#0645D6" />
-          <stop offset="100%" stopColor="#1D8BFF" />
+          <stop offset="0%" stopColor="#6E1230" />
+          <stop offset="100%" stopColor="#C8536F" />
         </linearGradient>
       </defs>
       <polygon points="12,14 90,14 76,28 12,28" fill="url(#talvix-top)" />
-      <polygon points="38,28 52,28 52,50 38,64" fill="#0A5BEA" />
-      <polygon points="52,54 52,78 38,92 38,68" fill="#0EA5FF" />
+      <polygon points="38,28 52,28 52,50 38,64" fill="#9C2346" />
+      <polygon points="52,54 52,78 38,92 38,68" fill="#E07A93" />
     </svg>
   );
 }

@@ -160,7 +160,7 @@ function OrganizationSettingsForm({ activeOrganization }: { activeOrganization: 
               {logoPreview ? (
                 <>
                   <img src={logoPreview} alt="Logo" className="w-full h-full object-contain p-2" />
-                  <div className="absolute inset-0 bg-[#0B0F19]/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm">
+                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm">
                     <span className="text-sm font-bold text-white">Change Logo</span>
                   </div>
                 </>

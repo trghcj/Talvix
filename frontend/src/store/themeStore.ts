@@ -8,9 +8,9 @@ const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-
 const readSaved = (): Theme => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark';
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 };
 
