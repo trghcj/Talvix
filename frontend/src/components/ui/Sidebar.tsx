@@ -31,10 +31,10 @@ function NavSection({ title, items, collapsed, onNavigate }: {
           title={collapsed ? label : undefined}
           onClick={onNavigate}
           className={({ isActive }) => cx(
-            'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+            'group flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-all',
             collapsed && 'justify-center',
             isActive
-              ? 'bg-(--accent-primary)/12 text-(--accent-primary)!'
+              ? 'bg-(--nav-active) text-(--text-primary)! font-semibold shadow-(--shadow-sm) [&>svg]:text-(--accent-primary)'
               : 'text-(--text-secondary)! hover:bg-(--bg-secondary) hover:text-(--text-primary)!',
           )}
         >
@@ -95,8 +95,8 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
 
       <aside
         className={cx(
-          'fixed inset-y-0 left-0 z-50 flex flex-col bg-(--bg-surface) border-r border-(--border-color) transition-all duration-300',
-          'lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 flex flex-col bg-(--bg-surface) border-r border-(--border-glass) transition-all duration-300',
+          'lg:static lg:translate-x-0 lg:m-3 lg:mr-0 lg:rounded-[1.75rem] lg:border lg:shadow-(--shadow-md)',
           mobileOpen ? 'translate-x-0 w-72' : '-translate-x-full w-72',
           isCollapsed ? 'lg:w-20' : 'lg:w-64',
         )}
@@ -137,7 +137,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
           {isSuperAdmin && <NavSection title="Super admin" items={platform} collapsed={isCollapsed} onNavigate={onCloseMobile} />}
         </nav>
 
-        <div className="p-3 border-t border-(--border-color) space-y-1">
+        <div className="p-3 border-t border-(--border-color) space-y-1 lg:rounded-b-[1.75rem]">
           <button
             onClick={() => { setActiveRole(isRecruiter ? 'candidate' : 'recruiter'); onCloseMobile(); }}
             title={isCollapsed ? `Switch to ${isRecruiter ? 'candidate' : 'employer'}` : undefined}

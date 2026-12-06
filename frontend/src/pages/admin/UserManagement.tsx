@@ -116,7 +116,7 @@ export default function UserManagement() {
               return (
                 <li key={member.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 sm:px-6 hover:bg-(--bg-secondary)/50 transition-colors">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-(--accent-primary) to-indigo-500 text-white text-sm font-bold flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-full bg-linear-to-br from-[#7A1535] via-[#A3264A] to-[#E07A93] text-white text-sm font-bold flex items-center justify-center shrink-0">
                       {initials(member.name)}
                     </div>
                     <div className="min-w-0">

@@ -71,7 +71,7 @@ export default function CareerPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-(--bg-base)">
+      <div className="min-h-screen flex items-center justify-center bg-app">
         <div className="animate-spin rounded-full h-12 w-12 border-2 border-(--border-color) border-t-(--accent-primary)" />
       </div>
     );
@@ -79,7 +79,7 @@ export default function CareerPage() {
 
   if (error || !data) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-(--bg-base) px-4 text-center">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-app px-4 text-center">
         <Briefcase className="w-12 h-12 text-(--text-muted)" />
         <h1 className="text-3xl font-bold text-(--text-primary)">Career page not found</h1>
         <p className="text-(--text-secondary)">This link may be out of date, or the company has renamed its page.</p>
@@ -96,7 +96,7 @@ export default function CareerPage() {
   const departments = new Set(jobs.map((j) => j.department).filter(Boolean)).size;
 
   return (
-    <div className="min-h-screen bg-(--bg-base) flex flex-col">
+    <div className="min-h-screen bg-app flex flex-col">
       {/* Hero */}
       <header
         className="relative overflow-hidden"

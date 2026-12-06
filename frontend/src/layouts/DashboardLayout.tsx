@@ -68,17 +68,17 @@ export const DashboardLayout = () => {
   const context = activeRole === 'recruiter' ? activeOrganization?.name ?? 'Employer' : 'Candidate';
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-(--bg-base)">
+    <div className="flex h-dvh w-full overflow-hidden bg-app">
       <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 shrink-0 flex items-center gap-3 px-4 sm:px-6 border-b border-(--border-color) bg-(--bg-glass) backdrop-blur-md z-30">
+        <header className="h-16 lg:h-[4.5rem] shrink-0 flex items-center gap-3 px-4 sm:px-6 lg:px-8 z-30">
           <button onClick={() => setMobileOpen(true)} className="lg:hidden p-2 -ml-2 rounded-lg text-(--text-secondary) hover:bg-(--bg-secondary)" aria-label="Open menu">
             <Menu className="w-5 h-5" />
           </button>
 
           <div className="flex items-center gap-2 min-w-0">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-(--bg-secondary) text-(--text-secondary) truncate max-w-56">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-(--bg-surface) border border-(--border-glass) shadow-(--shadow-sm) text-(--text-secondary) truncate max-w-56">
               {activeRole === 'recruiter' ? <Briefcase className="w-3.5 h-3.5" /> : <Search className="w-3.5 h-3.5" />}
               {context}
             </span>
@@ -88,14 +88,14 @@ export const DashboardLayout = () => {
             <div className="relative" ref={themeRef}>
               <button
                 onClick={() => setThemeOpen((o) => !o)}
-                className="p-2.5 rounded-xl text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--bg-secondary) transition"
+                className="p-2.5 rounded-full bg-(--bg-surface) border border-(--border-glass) shadow-(--shadow-sm) text-(--text-secondary) hover:text-(--text-primary) transition"
                 aria-label="Change theme"
                 aria-expanded={themeOpen}
               >
                 <ThemeIcon className="w-5 h-5" />
               </button>
               {themeOpen && (
-                <div className="absolute right-0 mt-2 w-40 p-1.5 rounded-xl bg-(--bg-card) border border-(--border-color) shadow-(--shadow-md) animate-fade-in">
+                <div className="absolute right-0 mt-2 w-40 p-1.5 rounded-2xl bg-(--bg-solid) border border-(--border-color) shadow-(--shadow-md) animate-fade-in">
                   {THEMES.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
@@ -112,7 +112,7 @@ export const DashboardLayout = () => {
             <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setMenuOpen((o) => !o)}
-                className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full hover:bg-(--bg-secondary) transition"
+                className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-(--bg-surface) border border-(--border-glass) shadow-(--shadow-sm) transition hover:border-(--border-color-light)"
                 aria-label="Account menu"
                 aria-expanded={menuOpen}
               >
@@ -121,7 +121,7 @@ export const DashboardLayout = () => {
                 <ChevronDown className="hidden md:block w-4 h-4 text-(--text-muted)" />
               </button>
               {menuOpen && (
-                <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-(--bg-card) border border-(--border-color) shadow-(--shadow-md) overflow-hidden animate-fade-in">
+                <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-(--bg-solid) border border-(--border-color) shadow-(--shadow-md) overflow-hidden animate-fade-in">
                   <div className="p-4 flex items-center gap-3 border-b border-(--border-color)">
                     <Avatar name={displayName} src={profile?.profile_picture_url} size={44} />
                     <div className="min-w-0">
@@ -144,7 +144,7 @@ export const DashboardLayout = () => {
         </header>
 
         <main className="flex-1 overflow-y-auto custom-scrollbar">
-          <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          <div className="px-4 sm:px-6 lg:px-8 pt-2 pb-8">
             <Outlet />
           </div>
         </main>

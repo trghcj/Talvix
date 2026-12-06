@@ -139,7 +139,7 @@ export const CandidateDashboard = () => {
   return (
     <div className="animate-fade-in max-w-6xl mx-auto space-y-6">
       {/* Header */}
-      <section className="glass-card p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+      <section className="hero-card p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center gap-5">
         <label className="relative w-20 h-20 rounded-full overflow-hidden bg-(--bg-secondary) border-2 border-(--border-color-light) shrink-0 cursor-pointer group" title="Change profile picture">
           {profilePictureUrl ? (
             <img src={profilePictureUrl} alt="Profile" className="w-full h-full object-cover" />

@@ -102,7 +102,7 @@ export function TopJobs({ jobs }: { jobs: { job_id: number; title: string; appli
               <span className="font-semibold text-(--text-primary) tabular-nums">{job.applicants}</span>
             </div>
             <div className="ml-7 h-1.5 rounded-full bg-(--bg-secondary) overflow-hidden">
-              <div className="h-full rounded-full bg-linear-to-r from-(--accent-primary) to-violet-500" style={{ width: `${(job.applicants / max) * 100}%` }} />
+              <div className="h-full rounded-full hatched bg-(--accent-primary)" style={{ width: `${(job.applicants / max) * 100}%` }} />
             </div>
           </Link>
         </li>
