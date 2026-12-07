@@ -37,7 +37,7 @@ export default function AdminDashboard() {
   const hireRate = metrics?.total_applications ? Math.round((metrics.hired_candidates / metrics.total_applications) * 100) : 0;
 
   return (
-    <div className="max-w-7xl mx-auto animate-fade-in">
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
       <PageHeader title="Organization analytics" subtitle={`How hiring is going at ${activeOrganization?.name}`} icon={BarChart3} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

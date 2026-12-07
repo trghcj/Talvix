@@ -18,9 +18,9 @@ function NavSection({ title, items, collapsed, onNavigate }: {
   onNavigate?: () => void;
 }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {title && !collapsed && (
-        <p className="px-3 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-(--text-muted)">{title}</p>
+        <p className="px-2.5 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">{title}</p>
       )}
       {title && collapsed && <div className="mx-3 my-4 border-t border-(--border-color)" />}
       {items.map(({ to, label, icon: Icon, end }) => (
@@ -31,14 +31,14 @@ function NavSection({ title, items, collapsed, onNavigate }: {
           title={collapsed ? label : undefined}
           onClick={onNavigate}
           className={({ isActive }) => cx(
-            'group flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-all',
+            'group flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all',
             collapsed && 'justify-center',
             isActive
               ? 'bg-(--nav-active) text-(--text-primary)! font-semibold shadow-(--shadow-sm) [&>svg]:text-(--accent-primary)'
               : 'text-(--text-secondary)! hover:bg-(--bg-secondary) hover:text-(--text-primary)!',
           )}
         >
-          <Icon className="w-[18px] h-[18px] shrink-0" />
+          <Icon className="w-4 h-4 shrink-0" />
           {!collapsed && <span className="truncate">{label}</span>}
         </NavLink>
       ))}
@@ -85,7 +85,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
   // On mobile the drawer is always shown expanded.
   const isCollapsed = collapsed && !mobileOpen;
   const footerButton = cx(
-    'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+    'w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-colors',
     isCollapsed && 'justify-center',
   );
 
@@ -96,13 +96,13 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
       <aside
         className={cx(
           'fixed inset-y-0 left-0 z-50 flex flex-col bg-(--bg-surface) border-r border-(--border-glass) transition-all duration-300',
-          'lg:static lg:translate-x-0 lg:m-3 lg:mr-0 lg:rounded-[1.75rem] lg:border lg:shadow-(--shadow-md)',
+          'lg:static lg:translate-x-0 lg:my-2 lg:ml-2 lg:rounded-3xl lg:border lg:shadow-(--shadow-md)',
           mobileOpen ? 'translate-x-0 w-72' : '-translate-x-full w-72',
-          isCollapsed ? 'lg:w-20' : 'lg:w-64',
+          isCollapsed ? 'lg:w-[4.25rem]' : 'lg:w-56',
         )}
       >
-        <div className={cx('h-16 flex items-center shrink-0 px-4', isCollapsed ? 'justify-center' : 'justify-between')}>
-          {!isCollapsed && <Logo size={28} />}
+        <div className={cx('h-14 flex items-center shrink-0 px-3', isCollapsed ? 'justify-center' : 'justify-between')}>
+          {!isCollapsed && <Logo size={24} />}
           <button
             onClick={mobileOpen ? onCloseMobile : onToggleCollapsed}
             className="p-2 rounded-lg text-(--text-muted) hover:text-(--text-primary) hover:bg-(--bg-secondary) transition"
@@ -113,7 +113,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
         </div>
 
         {isRecruiter && !isCollapsed && organizations.length > 1 && (
-          <div className="px-4 pb-3">
+          <div className="px-2.5 pb-2">
             <label className="sr-only" htmlFor="org-switcher">Organization</label>
             <select
               id="org-switcher"
@@ -122,14 +122,14 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
                 const org = organizations.find((m) => m.organization.id === Number(e.target.value))?.organization;
                 if (org) setActiveOrganization(org);
               }}
-              className="glass-input w-full px-3 py-2 text-sm font-medium cursor-pointer"
+              className="glass-input w-full px-2.5 py-1.5 text-[13px] font-medium cursor-pointer"
             >
               {organizations.map((m) => <option key={m.organization.id} value={m.organization.id}>{m.organization.name}</option>)}
             </select>
           </div>
         )}
 
-        <nav className="flex-1 overflow-y-auto custom-scrollbar px-3 pb-4">
+        <nav className="flex-1 overflow-y-auto custom-scrollbar px-2 pb-3">
           <NavSection items={main} collapsed={isCollapsed} onNavigate={onCloseMobile} />
           {isRecruiter && activeOrganization && isOrgAdmin && (
             <NavSection title="Admin" items={admin} collapsed={isCollapsed} onNavigate={onCloseMobile} />
@@ -137,13 +137,13 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
           {isSuperAdmin && <NavSection title="Super admin" items={platform} collapsed={isCollapsed} onNavigate={onCloseMobile} />}
         </nav>
 
-        <div className="p-3 border-t border-(--border-color) space-y-1 lg:rounded-b-[1.75rem]">
+        <div className="p-2 border-t border-(--border-color) space-y-0.5">
           <button
             onClick={() => { setActiveRole(isRecruiter ? 'candidate' : 'recruiter'); onCloseMobile(); }}
             title={isCollapsed ? `Switch to ${isRecruiter ? 'candidate' : 'employer'}` : undefined}
             className={cx(footerButton, 'text-(--text-secondary) hover:bg-(--bg-secondary) hover:text-(--text-primary)')}
           >
-            <Repeat className="w-[18px] h-[18px] shrink-0" />
+            <Repeat className="w-4 h-4 shrink-0" />
             {!isCollapsed && <span>Switch to {isRecruiter ? 'candidate' : 'employer'}</span>}
           </button>
           <button
@@ -151,7 +151,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
             title={isCollapsed ? 'Log out' : undefined}
             className={cx(footerButton, 'text-rose-500 hover:bg-rose-500/10')}
           >
-            <LogOut className="w-[18px] h-[18px] shrink-0" />
+            <LogOut className="w-4 h-4 shrink-0" />
             {!isCollapsed && <span>Log out</span>}
           </button>
         </div>

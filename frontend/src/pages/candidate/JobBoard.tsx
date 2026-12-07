@@ -64,7 +64,7 @@ const JobBoard = () => {
   const activeFilterCount = Object.entries(filters).filter(([k, v]) => v !== '' && v !== EMPTY_FILTERS[k as keyof typeof EMPTY_FILTERS]).length;
 
   return (
-    <div className="max-w-6xl mx-auto animate-fade-in">
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
       <div className="mb-6">
         <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary)">Find your next role</h1>
         <p className="text-(--text-secondary) mt-1">

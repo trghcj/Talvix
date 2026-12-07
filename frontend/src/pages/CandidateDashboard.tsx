@@ -137,7 +137,7 @@ export const CandidateDashboard = () => {
   const skillChips = profile.skills.split(',').map((s) => s.trim()).filter(Boolean);
 
   return (
-    <div className="animate-fade-in max-w-6xl mx-auto space-y-6">
+    <div className="animate-fade-in max-w-[1600px] mx-auto space-y-6">
       {/* Header */}
       <section className="hero-card p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center gap-5">
         <label className="relative w-20 h-20 rounded-full overflow-hidden bg-(--bg-secondary) border-2 border-(--border-color-light) shrink-0 cursor-pointer group" title="Change profile picture">
