@@ -76,7 +76,7 @@ const MyApplications = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto animate-fade-in">
+    <div className="max-w-6xl mx-auto animate-fade-in">
       <PageHeader title="My applications" subtitle="Follow every application from submission to offer." icon={ClipboardList} />
 
       {loading ? (

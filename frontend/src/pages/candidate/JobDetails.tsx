@@ -63,7 +63,7 @@ const JobDetails = () => {
   };
 
   if (loading) {
-    return <div className="max-w-5xl mx-auto h-96 rounded-2xl bg-(--bg-card) border border-(--border-color) animate-pulse" />;
+    return <div className="max-w-[1600px] mx-auto h-96 rounded-2xl bg-(--bg-card) border border-(--border-color) animate-pulse" />;
   }
 
   if (!job) {
@@ -101,7 +101,7 @@ const JobDetails = () => {
   );
 
   return (
-    <div className="max-w-5xl mx-auto animate-fade-in">
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
       <Link to="/dashboard/candidate/jobs" className="inline-flex items-center gap-1.5 text-sm font-medium text-(--text-secondary)! hover:text-(--text-primary)! mb-4">
         <ArrowLeft className="w-4 h-4" /> Back to jobs
       </Link>

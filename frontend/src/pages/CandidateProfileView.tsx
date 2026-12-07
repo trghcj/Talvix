@@ -128,7 +128,7 @@ export const CandidateProfileView = () => {
   const completion = Math.round((checklist.filter((c) => c.done).length / checklist.length) * 100);
 
   return (
-    <div className="max-w-6xl mx-auto animate-fade-in space-y-6">
+    <div className="max-w-[1600px] mx-auto animate-fade-in space-y-6">
       {/* Hero */}
       <section className="rounded-[1.75rem] overflow-hidden bg-(--bg-card) border border-(--border-glass) shadow-(--shadow-sm)">
         <div className="hero-card rounded-none! border-0! h-32 sm:h-40">

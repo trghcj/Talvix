@@ -115,7 +115,7 @@ export const RecruiterDashboard = () => {
   const hasApplicants = (m?.total_applicants ?? 0) > 0;
 
   return (
-    <div className="max-w-7xl mx-auto animate-fade-in">
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
       <PageHeader
         title="Hiring overview"
         subtitle={activeOrganization.name}

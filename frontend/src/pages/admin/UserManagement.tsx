@@ -84,7 +84,7 @@ export default function UserManagement() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto animate-fade-in">
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-(--text-primary) flex items-center gap-3">

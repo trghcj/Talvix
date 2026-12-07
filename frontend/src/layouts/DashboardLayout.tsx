@@ -72,7 +72,7 @@ export const DashboardLayout = () => {
       <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 lg:h-[4.5rem] shrink-0 flex items-center gap-3 px-4 sm:px-6 lg:px-8 z-30">
+        <header className="h-14 shrink-0 flex items-center gap-3 px-4 sm:px-5 z-30">
           <button onClick={() => setMobileOpen(true)} className="lg:hidden p-2 -ml-2 rounded-lg text-(--text-secondary) hover:bg-(--bg-secondary)" aria-label="Open menu">
             <Menu className="w-5 h-5" />
           </button>
@@ -144,7 +144,7 @@ export const DashboardLayout = () => {
         </header>
 
         <main className="flex-1 overflow-y-auto custom-scrollbar">
-          <div className="px-4 sm:px-6 lg:px-8 pt-2 pb-8">
+          <div className="px-4 sm:px-5 pt-1 pb-6">
             <Outlet />
           </div>
         </main>

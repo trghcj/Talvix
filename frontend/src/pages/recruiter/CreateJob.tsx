@@ -198,7 +198,7 @@ function JobForm({ job }: { job?: Job }) {
   const skills = form.skills_required.split(',').map((s) => s.trim()).filter(Boolean);
 
   return (
-    <div className="max-w-6xl mx-auto animate-fade-in">
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
       <PageHeader
         title={editing ? 'Edit job' : 'Post a job'}
         subtitle={job ? `${job.title} · ${job.status}` : `Publishing for ${activeOrganization?.name}`}

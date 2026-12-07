@@ -16,7 +16,7 @@ export function PageHeader({ title, subtitle, icon: IconCmp, actions, back }: {
   back?: { to: string; label: string };
 }) {
   return (
-    <header className="mb-8">
+    <header className="mb-5">
       {back && (
         <Link to={back.to} className="inline-flex items-center gap-1.5 text-sm font-medium text-(--text-secondary)! hover:text-(--text-primary)! mb-3">
           <ArrowLeft className="w-4 h-4" /> {back.label}

@@ -85,7 +85,7 @@ function Builder({ orgId, orgName, initial, jobs }: { orgId: number; orgName: st
   };
 
   return (
-    <div className="max-w-7xl mx-auto animate-fade-in">
+    <div className="max-w-[1600px] mx-auto animate-fade-in">
       <PageHeader
         title="Careers page"
         subtitle="Your public page where candidates discover and apply to open roles."
