@@ -5,6 +5,7 @@ import { apiClient } from '../../services/api';
 import { Settings, Save, AlertTriangle, Trash2, Upload } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiErrorMessage, type Organization } from '../../types/api';
+import { COMPANY_SIZES, INDUSTRIES } from '../../utils/company';
 
 const MAX_LOGO_MB = 2;
 
@@ -12,7 +13,8 @@ export default function OrganizationSettings() {
   const { activeOrganization } = useAuthStore();
   if (!activeOrganization) return null;
   // Re-mount the form when the organization (or its saved data) changes, so its fields start from fresh values.
-  const key = [activeOrganization.id, activeOrganization.name, activeOrganization.website_url, activeOrganization.logo_url].join('|');
+  const key = [activeOrganization.id, activeOrganization.name, activeOrganization.website_url, activeOrganization.logo_url,
+    activeOrganization.industry, activeOrganization.company_size, activeOrganization.headquarters].join('|');
   return <OrganizationSettingsForm key={key} activeOrganization={activeOrganization} />;
 }
 
@@ -24,6 +26,9 @@ function OrganizationSettingsForm({ activeOrganization }: { activeOrganization: 
   const [websiteUrl, setWebsiteUrl] = useState(activeOrganization.website_url || '');
   const [logoUrl, setLogoUrl] = useState(activeOrganization.logo_url || '');
   const [logoPreview, setLogoPreview] = useState(activeOrganization.logo_url || '');
+  const [industry, setIndustry] = useState(activeOrganization.industry || '');
+  const [companySize, setCompanySize] = useState(activeOrganization.company_size || '');
+  const [headquarters, setHeadquarters] = useState(activeOrganization.headquarters || '');
 
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -51,7 +56,10 @@ function OrganizationSettingsForm({ activeOrganization }: { activeOrganization: 
       await apiClient.put(`/api/organizations/${activeOrganization.id}`, {
         name,
         website_url: websiteUrl,
-        logo_url: logoUrl
+        logo_url: logoUrl,
+        industry,
+        company_size: companySize || null,
+        headquarters,
       });
       await fetchOrganizations(); // Refresh the active organization
       toast.success('Settings saved');
@@ -104,7 +112,10 @@ function OrganizationSettingsForm({ activeOrganization }: { activeOrganization: 
 
   const hasChanges = name !== activeOrganization?.name ||
                      websiteUrl !== (activeOrganization?.website_url || '') ||
-                     logoUrl !== (activeOrganization?.logo_url || '');
+                     logoUrl !== (activeOrganization?.logo_url || '') ||
+                     industry !== (activeOrganization?.industry || '') ||
+                     companySize !== (activeOrganization?.company_size || '') ||
+                     headquarters !== (activeOrganization?.headquarters || '');
 
   return (
     <div className="max-w-5xl mx-auto animate-fade-in">
@@ -199,6 +210,24 @@ function OrganizationSettingsForm({ activeOrganization }: { activeOrganization: 
                 placeholder="https://example.com"
                 className="w-full glass-input px-4 py-3 text-sm font-medium"
               />
+            </div>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">Industry</label>
+                <input value={industry} onChange={(e) => setIndustry(e.target.value)} list="org-industries" maxLength={80} placeholder="e.g. Software" className="w-full glass-input px-4 py-3 text-sm font-medium" />
+                <datalist id="org-industries">{INDUSTRIES.map((i) => <option key={i} value={i} />)}</datalist>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">Company size</label>
+                <select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className="w-full glass-input px-4 py-3 text-sm font-medium">
+                  <option value="">Not set</option>
+                  {COMPANY_SIZES.map((s) => <option key={s} value={s}>{s} people</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-2 tracking-wide uppercase">Headquarters</label>
+                <input value={headquarters} onChange={(e) => setHeadquarters(e.target.value)} maxLength={120} placeholder="e.g. Bengaluru, India" className="w-full glass-input px-4 py-3 text-sm font-medium" />
+              </div>
             </div>
           </div>
         </div>

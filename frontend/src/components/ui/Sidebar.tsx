@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Briefcase, PlusCircle, Users, Globe, Search, ClipboardList, UserRound,
   BarChart3, UsersRound, Settings, Server, Building2, Repeat, LogOut, PanelLeftClose, PanelLeftOpen, X,
@@ -46,6 +46,8 @@ function NavSection({ title, items, collapsed, onNavigate }: {
   );
 }
 
+const NEW_COMPANY = '__new__';
+
 export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobile }: {
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -54,6 +56,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
 }) {
   const { logout, activeRole, setActiveRole, isOrgAdmin, isSuperAdmin, activeOrganization, organizations, setActiveOrganization } = useAuthStore();
   const isRecruiter = activeRole === 'recruiter';
+  const navigate = useNavigate();
 
   const main: NavItem[] = [{ to: '/dashboard', label: 'Overview', icon: LayoutDashboard, end: true }];
   if (isRecruiter && activeOrganization) {
@@ -112,20 +115,33 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobil
           </button>
         </div>
 
-        {isRecruiter && !isCollapsed && organizations.length > 1 && (
+        {isRecruiter && !isCollapsed && organizations.length > 0 && (
           <div className="px-2.5 pb-2">
-            <label className="sr-only" htmlFor="org-switcher">Organization</label>
+            <label className="sr-only" htmlFor="org-switcher">Company</label>
             <select
               id="org-switcher"
               value={activeOrganization?.id ?? ''}
               onChange={(e) => {
+                if (e.target.value === NEW_COMPANY) {
+                  navigate('/dashboard/companies/new');
+                  onCloseMobile();
+                  return;
+                }
                 const org = organizations.find((m) => m.organization.id === Number(e.target.value))?.organization;
                 if (org) setActiveOrganization(org);
               }}
               className="glass-input w-full px-2.5 py-1.5 text-[13px] font-medium cursor-pointer"
             >
               {organizations.map((m) => <option key={m.organization.id} value={m.organization.id}>{m.organization.name}</option>)}
+              <option value={NEW_COMPANY}>+ New company</option>
             </select>
+          </div>
+        )}
+        {isRecruiter && isCollapsed && (
+          <div className="px-2 pb-2">
+            <NavLink to="/dashboard/companies/new" title="New company" className="flex justify-center rounded-xl py-2 text-(--text-secondary)! hover:bg-(--bg-secondary)">
+              <Building2 className="w-4 h-4" />
+            </NavLink>
           </div>
         )}
 

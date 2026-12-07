@@ -30,23 +30,8 @@ interface RecruiterDashboardData {
 
 function NoOrganization() {
   const { fetchOrganizations } = useAuthStore();
-  const [newOrgName, setNewOrgName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-  const [busy, setBusy] = useState<'create' | 'join' | null>(null);
-
-  const handleCreateOrg = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy('create');
-    try {
-      await apiClient.post('/api/organizations', { name: newOrgName.trim() });
-      await fetchOrganizations();
-      toast.success(`${newOrgName.trim()} is ready`);
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to create the company'));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const [busy, setBusy] = useState<'join' | null>(null);
 
   const handleJoinOrg = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,15 +56,14 @@ function NoOrganization() {
       <p className="text-(--text-secondary) mt-1 mb-8">Create a company to start posting jobs, or join your team with an invite code.</p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <form onSubmit={handleCreateOrg} className={cardClass}>
+        <div className={cardClass}>
           <div className="w-11 h-11 rounded-xl bg-(--accent-primary)/15 text-(--accent-primary) flex items-center justify-center mb-4"><Building2 className="w-5 h-5" /></div>
           <h2 className="text-lg font-bold text-(--text-primary)">Create a company</h2>
-          <p className="text-sm text-(--text-secondary) mt-1 mb-6">You'll be the owner and can invite your team.</p>
-          <input type="text" placeholder="Company name" value={newOrgName} onChange={(e) => setNewOrgName(e.target.value)} maxLength={120} required className="glass-input w-full px-4 py-3 mb-4" />
-          <button type="submit" disabled={busy !== null || !newOrgName.trim()} className={`${buttonClass} bg-(--accent-primary) hover:bg-(--accent-hover)`}>
-            {busy === 'create' ? 'Creating…' : 'Create company'}
-          </button>
-        </form>
+          <p className="text-sm text-(--text-secondary) mt-1 mb-6">You'll be the owner. Add your details and logo, and your careers page goes live straight away.</p>
+          <Link to="/dashboard/companies/new" className={`${buttonStyles.primary} mt-auto w-full py-3`}>
+            <Plus className="w-4 h-4" /> Create company
+          </Link>
+        </div>
 
         <form onSubmit={handleJoinOrg} className={cardClass}>
           <div className="w-11 h-11 rounded-xl bg-(--success)/15 text-(--success) flex items-center justify-center mb-4"><KeyRound className="w-5 h-5" /></div>

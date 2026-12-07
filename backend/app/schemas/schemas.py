@@ -63,20 +63,46 @@ class CandidateResponse(CandidateBase):
     model_config = ConfigDict(from_attributes=True)
 
 # Organizations
+CompanySize = Literal["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"]
+
+
+def _blank_to_none(value):
+    return value.strip() or None if isinstance(value, str) else value
+
+
 class OrganizationBase(BaseModel):
     name: str
     logo_url: Optional[str] = None
     website_url: Optional[str] = None
+    industry: Optional[str] = None
+    company_size: Optional[str] = None
+    headquarters: Optional[str] = None
     invite_code: Optional[str] = None
 
 class OrganizationCreate(BaseModel):
+    """A new company. The profile fields also seed its public careers page."""
     name: str = Field(min_length=1, max_length=120)
+    website_url: Optional[str] = None
+    logo_url: Optional[str] = None
+    industry: Optional[str] = Field(None, max_length=80)
+    company_size: Optional[CompanySize] = None
+    headquarters: Optional[str] = Field(None, max_length=120)
+    tagline: Optional[str] = Field(None, max_length=150)
+    about: Optional[str] = Field(None, max_length=5000)
+    primary_color: str = Field("#A3264A", pattern=r"^#[0-9a-fA-F]{6}$")
+
+    _strip = field_validator("name", "industry", "headquarters", "tagline", "about", "website_url", "logo_url", mode="before")(_blank_to_none)
+    _check_urls = field_validator("logo_url", "website_url")(_http_url)
 
 class OrganizationUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     logo_url: Optional[str] = None
     website_url: Optional[str] = None
+    industry: Optional[str] = Field(None, max_length=80)
+    company_size: Optional[CompanySize] = None
+    headquarters: Optional[str] = Field(None, max_length=120)
 
+    _strip = field_validator("industry", "headquarters", "website_url", "logo_url", mode="before")(_blank_to_none)
     _check_urls = field_validator("logo_url", "website_url")(_http_url)
 
 class OrganizationPublic(BaseModel):
@@ -85,6 +111,9 @@ class OrganizationPublic(BaseModel):
     name: str
     logo_url: Optional[str] = None
     website_url: Optional[str] = None
+    industry: Optional[str] = None
+    company_size: Optional[str] = None
+    headquarters: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
 
 class OrganizationResponse(OrganizationBase):
@@ -140,6 +169,7 @@ class CareerPageResponse(CareerPageBase):
 class PublicCareerPageResponse(BaseModel):
     career_page: CareerPageResponse
     organization_name: str
+    organization: Optional[OrganizationPublic] = None
     jobs: List['JobResponse']
 
 # Jobs

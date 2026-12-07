@@ -20,6 +20,7 @@ import { CandidateProfileView } from '../pages/CandidateProfileView';
 // ATS Pages
 import JobManagement from '../pages/recruiter/JobManagement';
 import CreateJob from '../pages/recruiter/CreateJob';
+import CreateCompany from '../pages/recruiter/CreateCompany';
 import ApplicantManagement from '../pages/recruiter/ApplicantManagement';
 
 import JobBoard from '../pages/candidate/JobBoard';
@@ -140,6 +141,7 @@ export const AppRoutes = () => {
           
           {/* Recruiter Routes */}
           <Route path="jobs" element={<RequiresOrganizationRoute><JobManagement /></RequiresOrganizationRoute>} />
+          <Route path="companies/new" element={<CreateCompany />} />
           <Route path="jobs/create" element={<RequiresOrganizationRoute><CreateJob /></RequiresOrganizationRoute>} />
           <Route path="jobs/:jobId/edit" element={<AdminRoute><RequiresOrganizationRoute><CreateJob /></RequiresOrganizationRoute></AdminRoute>} />
           <Route path="jobs/:jobId/applicants" element={<RequiresOrganizationRoute><ApplicantManagement /></RequiresOrganizationRoute>} />

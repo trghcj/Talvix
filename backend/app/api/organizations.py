@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List
 from app.db.database import get_db
-from app.db.models import Organization, OrganizationMember, User
+from app.db.models import CareerPage, Organization, OrganizationMember, User
 from app.schemas.schemas import OrganizationResponse, OrganizationCreate, OrganizationMemberResponse
 from app.core.security import get_current_user
 from sqlalchemy import func
@@ -10,27 +10,50 @@ from app.db.models import Job, Application, Interview
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
+def _career_slug(name: str, org_id: int) -> str:
+    base = "-".join("".join(c if c.isascii() and c.isalnum() else " " for c in name.lower()).split())[:40]
+    return f"{base or 'company'}-{org_id}"
+
+
 @router.post("", response_model=OrganizationResponse)
 def create_organization(
     org_in: OrganizationCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # Create Organization
-    new_org = Organization(name=org_in.name, owner_id=current_user.id)
+    # A double click or retried request must not create a second copy of the same company.
+    duplicate = db.query(Organization).filter(
+        Organization.owner_id == current_user.id,
+        func.lower(Organization.name) == org_in.name.lower(),
+    ).first()
+    if duplicate:
+        raise HTTPException(status_code=409, detail=f"You already have a company called {duplicate.name}")
+
+    new_org = Organization(
+        name=org_in.name,
+        owner_id=current_user.id,
+        logo_url=org_in.logo_url,
+        website_url=org_in.website_url,
+        industry=org_in.industry,
+        company_size=org_in.company_size,
+        headquarters=org_in.headquarters,
+    )
     db.add(new_org)
+    db.flush()  # assigns new_org.id
+
+    db.add(OrganizationMember(organization_id=new_org.id, user_id=current_user.id, role="owner"))
+    # The careers page starts from the details given here, so it is ready to share right away.
+    db.add(CareerPage(
+        organization_id=new_org.id,
+        slug=_career_slug(org_in.name, new_org.id),
+        title=org_in.tagline or f"Careers at {org_in.name}",
+        description=org_in.about,
+        logo_url=org_in.logo_url,
+        website_url=org_in.website_url,
+        primary_color=org_in.primary_color,
+    ))
     db.commit()
     db.refresh(new_org)
-
-    # Automatically add owner as an OrganizationMember
-    member = OrganizationMember(
-        organization_id=new_org.id,
-        user_id=current_user.id,
-        role="owner"
-    )
-    db.add(member)
-    db.commit()
-
     return new_org
 
 from pydantic import BaseModel
@@ -222,13 +245,14 @@ def get_career_page(
     if not page:
         # Create a default one
         org = db.query(Organization).filter(Organization.id == org_id).first()
-        slug = "".join(e for e in org.name.lower() if e.isascii() and e.isalnum()) or "company"
         page = CareerPage(
             organization_id=org_id,
-            slug=f"{slug}-{org_id}",
+            slug=_career_slug(org.name, org_id),
             title=f"Careers at {org.name}",
             description="Join our team!",
-            primary_color="#3B82F6"
+            logo_url=org.logo_url,
+            website_url=org.website_url,
+            primary_color="#A3264A"
         )
         db.add(page)
         db.commit()

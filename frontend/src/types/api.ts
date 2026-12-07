@@ -14,6 +14,9 @@ export interface Organization {
   name: string;
   logo_url?: string | null;
   website_url?: string | null;
+  industry?: string | null;
+  company_size?: string | null;
+  headquarters?: string | null;
   invite_code?: string | null;
   owner_id?: number;
   created_at?: string;
