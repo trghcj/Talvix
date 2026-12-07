@@ -30,6 +30,7 @@ def get_public_career_page(slug: str, db: Session = Depends(get_db)):
     return {
         "career_page": career_page,
         "organization_name": organization.name,
+        "organization": organization,
         "jobs": open_jobs
     }
 

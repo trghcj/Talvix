@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
-import { Briefcase, MapPin, Building, ChevronRight, Globe, Search, Clock } from 'lucide-react';
+import { Briefcase, MapPin, Building, ChevronRight, Globe, Search, Clock, Users } from 'lucide-react';
 import { safeUrl, readableTextOn, formatSalary } from '../../utils/safeUrl';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://talvix-api.onrender.com';
@@ -30,6 +30,7 @@ interface PublicCareerPageData {
     primary_color: string;
   };
   organization_name: string;
+  organization?: { industry?: string | null; company_size?: string | null; headquarters?: string | null } | null;
   jobs: PublicJob[];
 }
 
@@ -88,7 +89,12 @@ export default function CareerPage() {
     );
   }
 
-  const { career_page, organization_name, jobs } = data;
+  const { career_page, organization_name, organization, jobs } = data;
+  const facts = [
+    organization?.industry && { icon: Briefcase, text: organization.industry },
+    organization?.company_size && { icon: Users, text: `${organization.company_size} people` },
+    organization?.headquarters && { icon: MapPin, text: organization.headquarters },
+  ].filter(Boolean) as { icon: typeof Briefcase; text: string }[];
   const brand = /^#[0-9a-f]{6}$/i.test(career_page.primary_color) ? career_page.primary_color : DEFAULT_COLOR;
   const onBrand = readableTextOn(brand);
   const website = safeUrl(career_page.website_url);
@@ -146,6 +152,15 @@ export default function CareerPage() {
         {/* About */}
         <section className="bg-(--bg-card) rounded-2xl shadow-xl border border-(--border-color) p-6 sm:p-8 mb-10">
           <h2 className="text-xl font-bold text-(--text-primary) mb-3">About {organization_name}</h2>
+          {facts.length > 0 && (
+            <ul className="flex flex-wrap gap-2 mb-4">
+              {facts.map(({ icon: Icon, text }) => (
+                <li key={text} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-(--bg-secondary) text-(--text-secondary)">
+                  <Icon className="w-3.5 h-3.5" style={{ color: brand }} /> {text}
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="text-(--text-secondary) whitespace-pre-wrap leading-relaxed">
             {career_page.description || 'Welcome to our career page! Check out our open positions below.'}
           </p>

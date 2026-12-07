@@ -194,6 +194,41 @@ class ApplicationRulesTests(ApiTestCase):
         self.assertEqual(res.status_code, 422)
 
 
+class CreateCompanyTests(ApiTestCase):
+    def test_create_company_with_profile_seeds_careers_page(self):
+        self.as_user(self.outsider)
+        res = self.client.post("/api/organizations", json={
+            "name": "Globex Labs", "industry": "Software", "company_size": "11-50",
+            "headquarters": "Pune, India", "website_url": "globex.dev",
+            "tagline": "Build the future with us", "about": "We make tools.", "primary_color": "#123456",
+        })
+        self.assertEqual(res.status_code, 200, res.text)
+        org = res.json()
+        self.assertEqual(org["industry"], "Software")
+        self.assertEqual(org["website_url"], "https://globex.dev")
+
+        page = self.client.get("/api/public/careers/globex-labs-%d" % org["id"]).json()
+        self.assertEqual(page["career_page"]["title"], "Build the future with us")
+        self.assertEqual(page["career_page"]["description"], "We make tools.")
+        self.assertEqual(page["career_page"]["primary_color"], "#123456")
+        self.assertEqual(page["organization"]["headquarters"], "Pune, India")
+        self.assertNotIn("invite_code", page["organization"])
+
+        roles = [m["role"] for m in self.client.get("/api/organizations/my").json()]
+        self.assertEqual(roles, ["owner"])
+
+    def test_same_owner_cannot_create_duplicate_company(self):
+        self.as_user(self.outsider)
+        self.assertEqual(self.client.post("/api/organizations", json={"name": "Globex"}).status_code, 200)
+        self.assertEqual(self.client.post("/api/organizations", json={"name": "  globex "}).status_code, 409)
+        self.assertEqual(len(self.client.get("/api/organizations/my").json()), 1)
+
+    def test_invalid_company_size_and_blank_name_are_rejected(self):
+        self.as_user(self.outsider)
+        self.assertEqual(self.client.post("/api/organizations", json={"name": "   "}).status_code, 422)
+        self.assertEqual(self.client.post("/api/organizations", json={"name": "X", "company_size": "huge"}).status_code, 422)
+
+
 class OrganizationRulesTests(ApiTestCase):
     def test_only_owner_or_admin_can_edit_job(self):
         url = f"/api/jobs/{self.open_job.id}"
